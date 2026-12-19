@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>كود QR للمنيو</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="qrcode.min.js"></script>
+<style>@media print{.noprint{display:none}}</style>
+</head>
+<body>
+<div class="wrap" style="text-align:center;padding-top:30px">
+  <p class="noprint" style="text-align:start"><a href="staff.html" style="color:var(--brand);font-weight:700">→ لوحة الطلبات</a></p>
+  <h1>امسح الكود واطلب</h1>
+  <div id="qr" style="display:inline-block;background:#fff;padding:16px;border-radius:16px"></div>
+  <p dir="ltr" id="url" style="font-weight:700"></p>
+  <button class="btn small noprint" onclick="print()">طباعة</button>
+</div>
+<script>
+const url = location.href.replace(/qr\.html.*$/, '');
+document.getElementById('url').textContent = url;
+new QRCode(document.getElementById('qr'), { text: url, width: 260, height: 260 });
+</script>
+</body>
+</html>

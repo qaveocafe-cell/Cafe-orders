@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>المنيو والطلبات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><h1 id="cafeName">...</h1><p>اختار طلبك، وإحنا نجهزوه لك</p></div></header>
+
+<div id="menuView">
+  <nav class="chips" id="chips"></nav>
+  <div class="wrap">
+    <button class="banner hidden" id="resume">عندك طلب شغّال، اضغط هنا تتابعه</button>
+    <div class="items" id="items"><p class="empty">جاري تحميل المنيو...</p></div>
+  </div>
+  <div class="bar hidden" id="bar"><button id="openCart"><span id="barCount"></span><span>متابعة الطلب</span><span id="barTotal"></span></button></div>
+</div>
+
+<div class="wrap hidden" id="trackView">
+  <div class="track">
+    <h2 style="margin:0">طلب رقم <span id="tNum"></span></h2>
+    <p class="note" id="tWhen"></p>
+    <ol class="steps" id="tSteps"></ol>
+    <div class="lines" id="tLines" style="margin-top:12px"></div>
+    <a class="btn hidden" id="waBtn" target="_blank" rel="noopener" style="background:#1f9d55;text-align:center;text-decoration:none">أرسل الطلب على واتساب الكافي</a>
+    <button class="btn" id="newOrder">طلب جديد</button>
+  </div>
+</div>
+
+<div class="zoom hidden" id="zoom"><img id="zoomImg" alt=""><div id="zoomCap"></div></div>
+
+<div class="sheet hidden" id="sheet">
+  <div class="panel">
+    <button class="close" id="closeSheet" aria-label="إغلاق">✕</button>
+    <h2>تأكيد الطلب</h2>
+    <div class="lines" id="cartLines"></div>
+
+    <label>نوع الطلب</label>
+    <div class="seg" id="typeSeg">
+      <button type="button" data-v="pickup" class="on">استلام من الكافي</button>
+      <button type="button" data-v="delivery">توصيل</button>
+    </div>
+
+    <label for="fName">الاسم</label>
+    <input id="fName" autocomplete="name" maxlength="60">
+    <label for="fPhone">رقم الهاتف</label>
+    <input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="09XXXXXXXX" dir="ltr">
+    <div id="addrBox" class="hidden">
+      <label for="fAddr">عنوان التوصيل</label>
+      <textarea id="fAddr" placeholder="المنطقة، الشارع، علامة قريبة"></textarea>
+    </div>
+
+    <label>طريقة الدفع</label>
+    <div class="seg" id="paySeg">
+      <button type="button" data-v="cash" class="on">كاش عند الاستلام</button>
+      <button type="button" data-v="whatsapp">دفع إلكتروني</button>
+    </div>
+    <p class="note hidden" id="payNote">نتواصلوا معاك على الواتساب ونعطوك طريقة الدفع.</p>
+
+    <label for="fNotes">ملاحظات (اختياري)</label>
+    <textarea id="fNotes" maxlength="300" placeholder="مثلاً: بدون سكر"></textarea>
+
+    <button class="btn" id="submit">أرسل الطلب</button>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<script type="module">
+import { db, configured, CONFIG, money, esc, $, collection, doc, getDocs, getDoc, query, orderBy,
+         runTransaction, serverTimestamp, onSnapshot } from './fb.js';
+
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k){ try { localStorage.removeItem(k); } catch {} },
+};
+let menu = { categories: [], items: [] }, cart = {}, activeCat = null, type = 'pickup', pay = 'cash', unsub = null;
+const imgCache = {};
+
+$('#cafeName').textContent = CONFIG.cafeName;
+document.title = CONFIG.cafeName + ' — الطلبات';
+
+async function loadMenu() {
+  if (!configured) throw new Error('المنظومة لسه ما تربطتش بـ Firebase (config.js)');
+  const [cs, is] = await Promise.all([
+    getDocs(query(collection(db, 'categories'), orderBy('sort'))),
+    getDocs(collection(db, 'items')),
+  ]);
+  menu.categories = cs.docs.map(d => ({ id: d.id, ...d.data() }));
+  menu.items = is.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.available !== false)
+    .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || String(a.name).localeCompare(b.name));
+  menu.categories = menu.categories.filter(c => menu.items.some(i => i.categoryId === c.id));
+  activeCat = menu.categories[0]?.id;
+  renderChips(); renderItems();
+}
+
+function renderChips() {
+  $('#chips').innerHTML = menu.categories.map(c =>
+    `<button class="chip ${c.id === activeCat ? 'on' : ''}" data-id="${esc(c.id)}">${esc(c.name)}</button>`).join('');
+}
+function renderItems() {
+  const list = menu.items.filter(i => i.categoryId === activeCat);
+  if (!list.length) { $('#items').innerHTML = '<p class="empty">المنيو فاضي توا</p>'; renderBar(); return; }
+  $('#items').innerHTML = list.map(i => {
+    const q = cart[i.id] || 0;
+    return `<div class="item">${i.imgv ? `<img class="thumb" data-zoom="${esc(i.id)}" data-img="${esc(i.id)}" alt="${esc(i.name)}">` : ''}
+      <div class="info"><h3>${esc(i.name)}</h3>
+      ${i.description ? `<p class="desc">${esc(i.description)}</p>` : ''}
+      <div class="price">${money(i.price)}</div></div>
+      <div class="qty">${q ? `<button data-dec="${esc(i.id)}" aria-label="نقص">−</button><span>${q}</span>` : ''}
+      <button class="add" data-inc="${esc(i.id)}" aria-label="زيد">+</button></div></div>`;
+  }).join('');
+  loadImages();
+  renderBar();
+}
+// الصور محفوظة لوحدها، نجيبوها بعد ما يبان المنيو
+async function loadImages() {
+  for (const el of document.querySelectorAll('img[data-img]')) {
+    const id = el.dataset.img, it = menu.items.find(i => i.id === id);
+    const key = id + ':' + it.imgv;
+    if (!imgCache[key]) imgCache[key] = getDoc(doc(db, 'images', id)).then(d => d.exists() ? d.data().data : '').catch(() => '');
+    imgCache[key].then(src => { if (src) el.src = src; else el.remove(); });
+  }
+}
+
+function cartLines() {
+  return Object.entries(cart).map(([id, qty]) => ({ item: menu.items.find(i => i.id === id), qty })).filter(l => l.item);
+}
+function renderBar() {
+  const lines = cartLines();
+  const count = lines.reduce((s, l) => s + l.qty, 0);
+  const total = lines.reduce((s, l) => s + l.qty * l.item.price, 0);
+  $('#bar').classList.toggle('hidden', !count);
+  $('#barCount').textContent = count + ' صنف';
+  $('#barTotal').textContent = money(total);
+}
+function renderCart() {
+  const lines = cartLines();
+  const sub = lines.reduce((s, l) => s + l.qty * l.item.price, 0);
+  const fee = type === 'delivery' ? CONFIG.deliveryFee : 0;
+  $('#cartLines').innerHTML = lines.map(l =>
+    `<div><span>${l.qty} × ${esc(l.item.name)}</span><span>${money(l.qty * l.item.price)}</span></div>`).join('')
+    + (fee ? `<div><span>التوصيل</span><span>${money(fee)}</span></div>` : '')
+    + `<div class="sum"><span>الإجمالي</span><span>${money(sub + fee)}</span></div>`;
+}
+
+$('#chips').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; activeCat = b.dataset.id; renderChips(); renderItems(); };
+$('#items').onclick = e => {
+  const z = e.target.closest('[data-zoom]');
+  if (z && z.src) {
+    const it = menu.items.find(i => i.id === z.dataset.zoom);
+    $('#zoomImg').src = z.src;
+    $('#zoomCap').textContent = it ? `${it.name} • ${money(it.price)}` : '';
+    $('#zoom').classList.remove('hidden');
+    return;
+  }
+  const inc = e.target.closest('[data-inc]'), dec = e.target.closest('[data-dec]');
+  if (inc) cart[inc.dataset.inc] = (cart[inc.dataset.inc] || 0) + 1;
+  if (dec) { const id = dec.dataset.dec; cart[id]--; if (cart[id] <= 0) delete cart[id]; }
+  if (inc || dec) renderItems();
+};
+$('#zoom').onclick = () => $('#zoom').classList.add('hidden');
+$('#openCart').onclick = () => { renderCart(); $('#err').textContent = ''; $('#sheet').classList.remove('hidden'); };
+$('#closeSheet').onclick = () => $('#sheet').classList.add('hidden');
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') $('#sheet').classList.add('hidden'); };
+$('#typeSeg').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  type = b.dataset.v;
+  [...$('#typeSeg').children].forEach(x => x.classList.toggle('on', x === b));
+  $('#addrBox').classList.toggle('hidden', type !== 'delivery');
+  renderCart();
+};
+
+$('#paySeg').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  pay = b.dataset.v;
+  [...$('#paySeg').children].forEach(x => x.classList.toggle('on', x === b));
+  $('#payNote').classList.toggle('hidden', pay !== 'whatsapp');
+};
+const PAY = { cash: 'كاش', whatsapp: 'دفع إلكتروني (بالتواصل على الواتساب)' };
+
+const saved = store.get('customer');
+if (saved) { $('#fName').value = saved.name || ''; $('#fPhone').value = saved.phone || ''; $('#fAddr').value = saved.address || ''; }
+
+function validate(d) {
+  if (!d.name || d.name.length > 60) return 'اكتب اسمك';
+  if (!/^\+?[0-9]{9,14}$/.test(d.phone)) return 'رقم الهاتف غير صحيح';
+  if (d.type === 'delivery' && !d.address) return 'اكتب عنوان التوصيل';
+  if (!d.items.length) return 'السلة فاضية';
+  return '';
+}
+
+$('#submit').onclick = async () => {
+  const btn = $('#submit'); btn.disabled = true; $('#err').textContent = '';
+  const lines = cartLines();
+  const subtotal = Math.round(lines.reduce((s, l) => s + l.qty * l.item.price, 0) * 1000) / 1000;
+  const fee = type === 'delivery' ? CONFIG.deliveryFee : 0;
+  const data = {
+    name: $('#fName').value.trim(), phone: $('#fPhone').value.replace(/\s+/g, ''),
+    address: type === 'delivery' ? $('#fAddr').value.trim().slice(0, 300) : '',
+    notes: $('#fNotes').value.trim().slice(0, 300), type, payment: pay, status: 'new',
+    items: lines.map(l => ({ id: l.item.id, name: l.item.name, price: l.item.price, qty: l.qty })),
+    subtotal, fee, total: Math.round((subtotal + fee) * 1000) / 1000,
+  };
+  const bad = validate(data);
+  if (bad) { $('#err').textContent = bad; btn.disabled = false; return; }
+  try {
+    // رقم الطلب يزيد بواحد مع كل طلب
+    const ref = doc(collection(db, 'orders'));
+    const num = await runTransaction(db, async tx => {
+      const cRef = doc(db, 'meta', 'counter');
+      const c = await tx.get(cRef);
+      if (!c.exists()) throw new Error('closed');
+      const n = (c.data().n || 0) + 1;
+      tx.update(cRef, { n });
+      tx.set(ref, { ...data, num: n, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      return n;
+    });
+    store.set('customer', { name: data.name, phone: data.phone, address: data.address });
+    store.set('lastOrder', { id: ref.id });
+    cart = {}; $('#fNotes').value = ''; $('#sheet').classList.add('hidden');
+    showTrack(ref.id);
+    if (CONFIG.whatsapp) {
+      const txt = `طلب جديد رقم #${num} (${type === 'delivery' ? 'توصيل' : 'استلام'})\n`
+        + data.items.map(i => `${i.qty} × ${i.name}`).join('\n')
+        + `\nالإجمالي: ${money(data.total)}\nالدفع: ${PAY[data.payment]}\nالاسم: ${data.name}\nالهاتف: ${data.phone}`
+        + (type === 'delivery' ? `\nالعنوان: ${data.address}` : '')
+        + (data.notes ? `\nملاحظات: ${data.notes}` : '');
+      setTimeout(() => { location.href = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(txt)}`; }, 600);
+    }
+  } catch (e) {
+    console.error(e);
+    $('#err').textContent = e.message === 'closed' ? 'الطلبات مش مفتوحة توا' : 'ما قدرناش نبعتوا الطلب، تأكد من النت وعاود';
+  }
+  btn.disabled = false;
+};
+
+// ===== تتبع الطلب (لحظي) =====
+const LABELS = { new: 'وصل طلبك للكافي', preparing: 'قيد التجهيز', ready: 'جاهز للاستلام', delivering: 'في الطريق إليك', done: 'تم التسليم', cancelled: 'تم إلغاء الطلب' };
+function showTrack(id) {
+  $('#menuView').classList.add('hidden'); $('#trackView').classList.remove('hidden');
+  if (unsub) unsub();
+  const cust = store.get('customer');
+  unsub = onSnapshot(doc(db, 'orders', id), snap => {
+    if (!snap.exists()) { $('#tSteps').innerHTML = '<li>الطلب مش موجود</li>'; store.del('lastOrder'); return; }
+    const o = snap.data();
+    $('#tNum').textContent = o.num;
+    $('#tWhen').textContent = o.type === 'delivery' ? 'توصيل' : 'استلام من الكافي';
+    const flow = o.type === 'delivery' ? ['new', 'preparing', 'delivering', 'done'] : ['new', 'preparing', 'ready', 'done'];
+    if (o.status === 'cancelled') {
+      $('#tSteps').innerHTML = `<li class="cur" style="color:var(--bad)">${LABELS.cancelled}</li>`;
+    } else {
+      const idx = flow.indexOf(o.status);
+      $('#tSteps').innerHTML = flow.map((s, i) =>
+        `<li class="${i < idx || o.status === 'done' ? 'done' : i === idx ? 'cur' : ''}">${LABELS[s]}</li>`).join('');
+    }
+    $('#tLines').innerHTML = o.items.map(i => `<div><span>${i.qty} × ${esc(i.name)}</span><span>${money(i.qty * i.price)}</span></div>`).join('')
+      + (+o.fee ? `<div><span>التوصيل</span><span>${money(o.fee)}</span></div>` : '')
+      + `<div class="sum"><span>الإجمالي (${o.payment === 'whatsapp' ? 'دفع إلكتروني' : 'كاش'})</span><span>${money(o.total)}</span></div>`;
+    if (CONFIG.whatsapp) {
+      const txt = `طلب رقم #${o.num} (${o.type === 'delivery' ? 'توصيل' : 'استلام'})\n` + o.items.map(i => `${i.qty} × ${i.name}`).join('\n')
+        + `\nالإجمالي: ${money(o.total)}\nالدفع: ${PAY[o.payment] || 'كاش'}` + (cust ? `\nالاسم: ${cust.name}\nالهاتف: ${cust.phone}` : '');
+      $('#waBtn').href = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(txt)}`;
+      $('#waBtn').classList.remove('hidden');
+    }
+    if (o.status === 'done' || o.status === 'cancelled') store.del('lastOrder');
+  }, () => { $('#tSteps').innerHTML = '<li>ما قدرناش نجيبوا حالة الطلب</li>'; });
+}
+$('#newOrder').onclick = () => {
+  if (unsub) { unsub(); unsub = null; }
+  $('#trackView').classList.add('hidden'); $('#menuView').classList.remove('hidden');
+  renderItems(); checkResume();
+};
+function checkResume() {
+  const lo = store.get('lastOrder');
+  $('#resume').classList.toggle('hidden', !lo);
+  $('#resume').onclick = () => lo && showTrack(lo.id);
+}
+
+loadMenu().then(() => { checkResume(); const lo = store.get('lastOrder'); if (lo) showTrack(lo.id); })
+  .catch(e => { console.error(e); $('#items').innerHTML = `<p class="empty">${esc(e.message || 'ما قدرناش نجيبوا المنيو')}</p>`; });
+</script>
+</body>
+</html>
