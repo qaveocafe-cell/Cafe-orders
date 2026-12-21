@@ -276,3 +276,7 @@ img{max-width:100%}
 .hrow .brandmini{min-width:0;flex:0 1 auto}.hrow .brandmini h1{overflow:hidden;text-overflow:ellipsis}
 .hrow .brandmini img{flex:none}
 @media (max-width:640px){.hmeta .live{display:none}}
+/* الكاشير: شريط الأقسام ما يلصقش فوق تحت الهيدر */
+.pos .chips{position:static;background:none;backdrop-filter:none;border:0;padding:0 0 6px;margin:0}
+.staff header.top{z-index:20}
+.poscart{top:calc(var(--hh,120px) + 10px)}
