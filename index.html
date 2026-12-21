@@ -7,9 +7,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#4a5842">
+<link rel="icon" href="logo.svg">
+<style>.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style>
 </head>
 <body>
-<header class="top"><div class="wrap"><h1 id="cafeName">...</h1><p>اختار طلبك، وإحنا نجهزوه لك</p></div></header>
+<div id="splash"><img src="logo-white.svg" alt="كاڤيوو Qaveo"><div class="sp-dots"><i></i><i></i><i></i></div></div>
+<header class="top"><div class="wrap brandbar"><img src="logo-white.svg" alt="كاڤيوو Qaveo"><h1 id="cafeName" class="sr">كاڤيوو</h1><p>اختار طلبك، وإحنا نجهزوه لك</p></div></header>
 
 <div id="menuView">
   <nav class="chips" id="chips"></nav>
@@ -159,10 +163,12 @@ $('#items').onclick = e => {
     return;
   }
   const inc = e.target.closest('[data-inc]'), dec = e.target.closest('[data-dec]');
-  if (inc) cart[inc.dataset.inc] = (cart[inc.dataset.inc] || 0) + 1;
+  if (inc) { cart[inc.dataset.inc] = (cart[inc.dataset.inc] || 0) + 1; bump(); }
   if (dec) { const id = dec.dataset.dec; cart[id]--; if (cart[id] <= 0) delete cart[id]; }
   if (inc || dec) renderItems();
 };
+// لمسة صغيرة لما الزبون يزيد صنف
+function bump() { const b = $('#openCart'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
 $('#zoom').onclick = () => $('#zoom').classList.add('hidden');
 $('#openCart').onclick = () => { renderCart(); $('#err').textContent = ''; $('#sheet').classList.remove('hidden'); };
 $('#closeSheet').onclick = () => $('#sheet').classList.add('hidden');
@@ -281,8 +287,11 @@ function checkResume() {
   $('#resume').onclick = () => lo && showTrack(lo.id);
 }
 
-loadMenu().then(() => { checkResume(); const lo = store.get('lastOrder'); if (lo) showTrack(lo.id); })
-  .catch(e => { console.error(e); $('#items').innerHTML = `<p class="empty">${esc(e.message || 'ما قدرناش نجيبوا المنيو')}</p>`; });
+const hideSplash = () => { const sp = $('#splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 600); } };
+setTimeout(hideSplash, 4000); // ما يقعدش أكثر من 4 ثواني
+const splashMin = new Promise(r => setTimeout(r, 1300));
+loadMenu().then(async () => { await splashMin; hideSplash(); checkResume(); const lo = store.get('lastOrder'); if (lo) showTrack(lo.id); })
+  .catch(e => { hideSplash(); console.error(e); $('#items').innerHTML = `<p class="empty">${esc(e.message || 'ما قدرناش نجيبوا المنيو')}</p>`; });
 </script>
 </body>
 </html>

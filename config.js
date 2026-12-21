@@ -2,7 +2,7 @@
 // 1) الصق هنا إعدادات Firebase من: Project settings > General > Your apps > Web app > Config
 // 2) عدّل اسم الكافي وسعر التوصيل ورقم الواتساب
 export const CONFIG = {
-  cafeName: 'كافي تجريبي',
+  cafeName: 'كاڤيوو Qaveo',
   deliveryFee: 5,               // سعر التوصيل بالدينار
   whatsapp: '218941508585',     // واتساب الكافي (دولي بدون +) — فاضي = بدون واتساب
 

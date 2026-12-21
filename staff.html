@@ -7,10 +7,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#4a5842">
+<link rel="icon" href="logo.svg">
 </head>
 <body class="staff">
 
 <div class="pin hidden" id="loginView">
+  <img src="logo.svg" alt="كاڤيوو" style="height:90px;margin-bottom:8px">
   <h2>لوحة الطلبات</h2>
   <label for="lEmail">الإيميل</label>
   <input id="lEmail" type="email" autocomplete="username" dir="ltr">
@@ -22,7 +25,7 @@
 
 <div id="board" class="hidden">
   <header class="top"><div class="wrap">
-    <h1>الطلبات</h1>
+    <div class="brandmini"><img src="logo-white.svg" alt="كاڤيوو"><h1>الطلبات</h1></div>
     <div class="tools">
       <button class="pill on" data-tab="active">الشغّالة <span id="cActive"></span></button>
       <button class="pill" data-tab="closed">المنتهية</button>
@@ -221,7 +224,7 @@ async function loadMenuAdmin() {
   try {
     const [cs, is] = await Promise.all([getDocs(query(collection(db, 'categories'), orderBy('sort'))), getDocs(collection(db, 'items'))]);
     adm.categories = cs.docs.map(d => ({ id: d.id, ...d.data() }));
-    adm.items = is.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(b.name));
+    adm.items = is.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.sort ?? 999) - (b.sort ?? 999) || String(a.name).localeCompare(b.name));
     prices = {}; adm.items.forEach(i => prices[i.id] = i.price);
     renderMenuAdmin();
   } catch (e) { console.error(e); $('#menuAdmin').innerHTML = '<p class="empty">ما قدرناش نجيبوا المنيو</p>'; }
@@ -238,7 +241,7 @@ function renderMenuAdmin() {
   box.innerHTML = `<div class="mtools">
       <button class="btn small" data-act="newItem">+ صنف جديد</button>
       <button class="btn small light" data-act="newCat">+ قسم جديد</button>
-      ${!adm.categories.length ? '<button class="btn small light" data-act="demo">حط منيو تجريبي</button>' : ''}
+      ${!adm.categories.length ? '<button class="btn small light" data-act="demo">حط منيو كاڤيوو</button>' : ''}
     </div>` + adm.categories.map(c => {
     const items = adm.items.filter(i => i.categoryId === c.id);
     return `<section class="mcat">
@@ -372,22 +375,18 @@ function shrink(file) {
   });
 }
 
+// منيو كاڤيوو الحقيقي — مكتوب في الكود، والزر يرجّعه لو انمسح
+const QAVEO_MENU = [{"cat":"القهوة","items":[["اسبريسو",4],["اسبريسو دبل",5],["مكياتو",4],["مكياتو دبل",5],["مكياتو قصيرة محلي",5],["كابتشينو",7],["كابتشينو دبل",8],["كابتشينو محلي",8],["نسكافيه",7],["نسكافيه دبل",8],["نسكافيه محلي",8],["نسكافيه بلاك",4],["امريكانو",4],["سبيسيال",6],["قهوة عربية",6],["قهوة فرنسية",6],["هوت شوكليت",12],["نسكويك",6],["اوفالتين",6],["اوفالتين محلي",7],["حليب وشاهي",5],["شاهي تونسي",4],["شاهي ليبتون",2]]},{"cat":"آيس كافي","items":[["آيس امريكانو",10],["آيس لاتي",15],["آيس سبانش لاتي",15],["آيس موكا",18],["آيس وايت موكا",18],["آيس استروبري لاتي",18],["آيس كافي كراميل",18],["آيس فرابتشينو كراميل",20],["آيس فرابتشينو نوتيلا",20]]},{"cat":"ميلك شيك","items":[["ميلك شيك فانيليا",18],["ميلك شيك فراولة",20],["ميلك شيك مانجو",20],["ميلك شيك اوريو",20],["ميلك شيك بلو بيري",22],["ميلك شيك لوتس",23],["ميلك شيك نوتيلا",23],["ميلك شيك بستاشيو",25],["ميلك شيك كيندر بوينو",25],["ميلك شيك بكلاوة",25],["ميلك شيك سيريلاك",25]]},{"cat":"موهيتو","items":[["موهيتو سفن",15],["موهيتو ماكس فلاي",18],["موهيتو ريدبول",22]]},{"cat":"سموذي","items":[["سموذي باشن فروت",20],["سموذي منجا",20],["سموذي فراولة",20],["سموذي بلو بيري",20]]},{"cat":"عصائر","items":[["عصير مانجو",9],["عصير فراولة",7],["عصير جوافة",8],["عصير ليمون بالنعناع",6],["عصير كركدي",5],["عصير كوستا دورادو",5],["آيس كافي سلاش M",10],["آيس كافي سلاش L",15]]},{"cat":"مشروبات ومياه","items":[["ماكس فلاي",5],["سانتوب",2],["مياه",1],["سنترا صغيرة",12],["سنترا كبيرة",15]]},{"cat":"بريوش","items":[["بريوش جبنة وعسل وزعتر",12],["بريوش لوتس",12],["بريوش نوتيلا",12],["بريوش بستاشيو",12],["بريوش كاڤيوو",15]]},{"cat":"الكريب","items":[["كريب كلاسيك",30],["كريب نوتيلا",25],["كريب رول",25],["كريب لوتس",35],["كريب بستاشيو",35],["كريب فوتتشيني",35],["كريب ميكس",38]]},{"cat":"ميني بانكيك","items":[["ميني بانكيك نوتيلا",18],["ميني بانكيك كلاسيك",20],["ميني بانكيك بستاشيو",20],["ميني بانكيك ميكس",22],["ميني بانكيك لوتس",25]]},{"cat":"الافطار","items":[["توست عادي",7],["توست شعير",7],["توست شوفان",7],["توست فرن",12],["ساندوتش عادي",8],["ساندوتش شوفان",10],["بوكس صحي",15]]},{"cat":"الحلو","items":[["كيكة كاڤيوو",6],["بسبوسة",8],["كلير",4],["مالفي",4],["كيكة التمر",8],["كب كيك",8],["كيكة النوتيلا",7],["كيكة تشيز نوتيلا",10],["كيكة ترافل نوتيلا",15],["كيكة اوبرا",15],["كيكة بانوفي",15],["كيكة باونتي",15],["كيكة بستاشيو",18],["كيكة تيراميسو",18],["تشيز كيك لوتس",20],["ميني تارت سنيكرز",9],["محلاية المستكة العربية",8],["كوكيز",8],["كيك لندن",25],["كيكة غيمة",25],["مقروض",3],["كعك شاهي",2],["كيكة بيزا",2],["بشكوط شوكو",2]]}];
+
 async function seedDemo() {
-  const menu = {
-    'قهوة ساخنة': [['إسبريسو', 'شوت واحد', 4], ['قهوة عربية', 'بالهيل', 3], ['كابتشينو', 'حليب ورغوة', 7], ['لاتيه', 'ناعم وخفيف', 7.5], ['موكا', 'إسبريسو وشوكولاتة', 8]],
-    'مشروبات باردة': [['آيس لاتيه', 'على الثلج', 8], ['آيس موكا', 'شوكولاتة باردة', 9], ['فرابيه كراميل', 'مخفوق بالثلج', 10], ['موهيتو', 'نعناع وليمون', 8]],
-    'عصائر طبيعية': [['برتقال', 'طازة', 6], ['فراولة', 'بالحليب', 8], ['مانجا', 'طازة', 9], ['كوكتيل', 'فواكه مشكلة', 10]],
-    'حلويات': [['تشيز كيك', 'بالتوت', 12], ['براونيز', 'بالشوكولاتة', 9], ['كريب نوتيلا', 'مع موز', 11], ['وافل', 'بالعسل', 10]],
-    'وجبات خفيفة': [['كرواسون جبن', 'ساخن', 6], ['ساندويتش تونة', 'خبز فرنسي', 9], ['ساندويتش دجاج', 'مع صوص', 12], ['بطاطا مقلية', 'حصة وسط', 6]],
-  };
   const b = writeBatch(db);
-  let sort = 0;
-  for (const [cat, items] of Object.entries(menu)) {
+  QAVEO_MENU.forEach((c, ci) => {
     const cRef = doc(collection(db, 'categories'));
-    b.set(cRef, { name: cat, sort: sort++ });
-    items.forEach(([name, description, price]) => b.set(doc(collection(db, 'items')), { name, description, price, categoryId: cRef.id, available: true, imgv: 0 }));
-  }
-  try { await b.commit(); } catch { alert('ما قدرناش نحطوا المنيو التجريبي'); }
+    b.set(cRef, { name: c.cat, sort: ci });
+    c.items.forEach(([name, price], ii) => b.set(doc(collection(db, 'items')),
+      { name, description: '', price, categoryId: cRef.id, available: true, imgv: 0, sort: ii }));
+  });
+  try { await b.commit(); } catch { alert('ما قدرناش نحطوا المنيو'); }
 }
 </script>
 </body>
