@@ -1,7 +1,7 @@
 // اتصال Firebase — مشترك بين صفحة الزبون ولوحة الطلبات
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getFirestore } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-import { CONFIG } from './config.js';
+import { CONFIG } from './config.js?v=3';
 
 export const configured = !String(CONFIG.firebase.apiKey).startsWith('PASTE');
 export const app = configured ? initializeApp(CONFIG.firebase) : null;

@@ -75,7 +75,7 @@
 
 <script type="module">
 import { db, configured, CONFIG, money, esc, $, collection, doc, getDocs, getDoc, query, orderBy,
-         runTransaction, serverTimestamp, onSnapshot } from './fb.js';
+         runTransaction, serverTimestamp, onSnapshot } from './fb.js?v=3';
 
 const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
