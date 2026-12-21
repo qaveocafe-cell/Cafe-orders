@@ -6,7 +6,7 @@
 <title>لوحة الطلبات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <meta name="theme-color" content="#4a5842">
 <link rel="icon" href="logo.svg">
 </head>
@@ -40,7 +40,7 @@
       <span class="live" id="live">...</span>
     </div>
   </div></header>
-  <div class="wrap"><div class="grid" id="grid"></div><div id="menuAdmin" class="hidden"></div>
+  <div class="wrap"><div id="appStatus" class="hidden"></div><div class="grid" id="grid"></div><div id="menuAdmin" class="hidden"></div>
     <div id="reportView" class="hidden"></div><div id="usersView" class="hidden"></div></div>
   <div class="sheet hidden" id="modal"><div class="panel" id="modalBody"></div></div>
 </div>
@@ -133,8 +133,7 @@ async function start() {
   } catch (e) { console.error(e); $('#live').textContent = '⚠️ تأكد من قواعد الحماية (Rules)'; }
   loadPrices();
   subscribe();
-  if (window.CafeApp && !CafeApp.loggedIn())
-    $('#live').textContent = '⚠️ اخرج وادخل من جديد باش التابلت يرن وهو في الخلفية';
+  appCheck();
   clearInterval(resubTimer);
   resubTimer = setInterval(subscribe, 60 * 60 * 1000); // كل ساعة نحدّثوا نافذة آخر 24 ساعة
 }
@@ -408,6 +407,43 @@ function shrink(file) {
     img.onerror = () => { URL.revokeObjectURL(url); fail(); };
     img.src = url;
   });
+}
+
+// ===== حالة التنبيه في تطبيق التابلت =====
+const ISSUES = { login: 'التابلت مش مربوط بحسابك (ما يرنش في الخلفية)', notif: 'الإشعارات مطفية', battery: 'توفير البطارية ممكن يوقف التطبيق', overlay: 'إذن "الظهور فوق التطبيقات" مطفي' };
+function appCheck() {
+  if (!window.CafeApp) return;
+  const box = $('#appStatus');
+  const st = typeof CafeApp.status === 'function' ? CafeApp.status() : (CafeApp.loggedIn() ? '' : 'login,');
+  const list = st.split(',').filter(Boolean);
+  box.classList.remove('hidden');
+  box.innerHTML = `<div class="${list.length ? 'warnbox' : 'okbox'}" style="margin-top:12px">
+      ${list.length ? '⚠️ التنبيه مش مضمون: ' + list.map(k => ISSUES[k] || k).join('، ') : '✅ التنبيه جاهز: الطلبات ترن بصوت عالي وتطلع فوق الشاشة'}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        ${list.includes('login') ? '<button class="btn small" id="aLink">🔗 ربط التابلت</button>' : ''}
+        ${list.some(k => k !== 'login') ? '<button class="btn small light" id="aFix">⚙️ إصلاح الأذونات</button>' : ''}
+        ${typeof CafeApp.testRing === 'function' ? '<button class="btn small light" id="aTest">🔔 جرّب الرنة</button>' : ''}
+      </div></div>`;
+  if ($('#aTest')) $('#aTest').onclick = () => CafeApp.testRing();
+  if ($('#aFix')) $('#aFix').onclick = () => CafeApp.fixPermissions();
+  if ($('#aLink')) $('#aLink').onclick = linkApp;
+}
+window.cafeAppResumed = () => { if (me) appCheck(); };
+function linkApp() {
+  openModal(`<button class="close" data-close>✕</button>
+    <h2>ربط التابلت بحسابك</h2>
+    <p class="meta">اكتب كلمة السر مرة وحدة، باش التابلت يرن مع كل طلب حتى وهو في الخلفية.</p>
+    <label>الإيميل</label><input value="${esc(me.email || '')}" disabled dir="ltr">
+    <label for="aP">كلمة السر</label><input id="aP" type="password" dir="ltr">
+    <button class="btn" id="aGo">ربط</button><div class="err" id="aErr"></div>`);
+  $('#aGo').onclick = async () => {
+    const pass = $('#aP').value;
+    try { await signInWithEmailAndPassword(auth, me.email, pass); }
+    catch { $('#aErr').textContent = 'كلمة السر غلط'; return; }
+    try { CafeApp.saveLogin(app.options.apiKey, app.options.projectId, me.email, pass); } catch {}
+    closeModal();
+    setTimeout(appCheck, 2500);
+  };
 }
 
 // ===== الحسبة اليومية =====
