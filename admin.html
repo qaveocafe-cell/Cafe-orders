@@ -664,7 +664,7 @@ async function loadPromo() {
   const box = $('#promoView'); box.innerHTML = '<p class="empty">جاري التحميل...</p>';
   try {
     const [cfg, sp] = await Promise.all([getDoc(doc(db, 'promo', 'wheel')), getDocs(query(collection(db, 'spins'), orderBy('createdAt', 'desc'), limit(300)))]);
-    const W = cfg.exists() ? cfg.data() : { enabled: false, title: 'لف العجلة، ويمكن تربح من عندنا', winRate: 20, dailyMax: 10, validDays: 7, prizes: [{ name: 'قهوة مجانية', weight: 3 }, { name: 'صنف حلو مجاني', weight: 1 }] };
+    const W = cfg.exists() ? cfg.data() : { enabled: false, title: 'لف العجلة، ويمكن تربح من عندنا', winRate: 20, dailyMax: 10, validDays: 7, guaranteeEvery: 4, prizes: [{ name: 'قهوة مجانية', weight: 3 }, { name: 'صنف حلو مجاني', weight: 1 }] };
     const spins = sp.docs.map(d => ({ id: d.id, ...d.data() }));
     const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
     const wins = spins.filter(x => x.win), todayN = spins.filter(x => x.day === today).length, todayW = wins.filter(x => x.day === today).length;
@@ -679,11 +679,12 @@ async function loadPromo() {
           <label>نسبة الربح %<input id="wR" type="number" min="0" max="100" value="${+W.winRate || 0}"></label>
           <label>أقصى رابحين في اليوم<input id="wM" type="number" min="0" max="500" value="${+W.dailyMax || 0}"></label>
           <label>الجايزة صالحة (أيام)<input id="wV" type="number" min="1" max="60" value="${+W.validDays || 7}"></label>
+          <label>ضمان رابح كل كم لفّة<input id="wG" type="number" min="0" max="50" value="${+W.guaranteeEvery || 0}" title="0 = بدون ضمان"></label>
         </div>
         <h3>الجوايز <small class="meta">(الوزن = قداش تطلع أكثر من غيرها)</small></h3>
         <div id="wP">${(W.prizes || []).map(p => prizeRow(p)).join('')}</div>
         <button class="btn small light" id="wAdd">+ جايزة</button>
-        <p class="meta" style="margin-top:8px">مثال: نسبة 20% يعني تقريباً واحد من كل 5 يربح. ولو وصلوا الرابحين للحد اليومي، الباقي يطلعله "حظ أوفر".</p>
+        <p class="meta" style="margin-top:8px">نسبة 20% = تقريباً واحد من كل 5 يربح، بالحظ. و"ضمان رابح كل 4 لفّات" = لو خسروا 3 ورا بعض، الرابع يربح أكيد (0 = بدون ضمان). ولو وصلوا الرابحين للحد اليومي، الباقي يطلعله "حظ أوفر".</p>
         <button class="btn" id="wSave">حفظ الإعدادات</button><div class="err" id="wErr"></div>
       </div>
       <div class="mcat"><h3>رابط العجلة</h3><p dir="ltr" class="meta" style="word-break:break-all">${esc(link)}</p>
@@ -702,7 +703,7 @@ async function loadPromo() {
       const prizes = [...document.querySelectorAll('.prow')].map(r => ({ name: r.querySelector('[data-n]').value.trim(), weight: Math.max(1, +r.querySelector('[data-w]').value || 1) })).filter(p => p.name);
       if (!prizes.length) { $('#wErr').textContent = 'زيد جايزة وحدة على الأقل'; return; }
       const data = { title: $('#wT').value.trim(), winRate: Math.min(100, Math.max(0, +$('#wR').value || 0)), dailyMax: Math.max(0, Math.round(+$('#wM').value || 0)),
-        validDays: Math.max(1, Math.round(+$('#wV').value || 7)), prizes, prizeNames: prizes.map(p => p.name), enabled: $('#wOn').checked };
+        validDays: Math.max(1, Math.round(+$('#wV').value || 7)), guaranteeEvery: Math.max(0, Math.round(+$('#wG').value || 0)), prizes, prizeNames: prizes.map(p => p.name), enabled: $('#wOn').checked };
       try { await setDoc(doc(db, 'promo', 'wheel'), data, { merge: true }); $('#wErr').innerHTML = '<span style="color:var(--brand)">تحفظ ✓</span>'; }
       catch (er) { $('#wErr').textContent = 'ما تحفظش: ' + (er.code || ''); }
     };

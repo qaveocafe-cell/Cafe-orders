@@ -28,10 +28,12 @@ service cloud.firestore {
       allow read: if true;
       allow write: if admin();
       // عدّاد الرابحين اليومي: يزيد بواحد بس، وما يتعدّاش الحد
-      allow create: if id.matches('day-.*') && request.resource.data.keys().hasOnly(['wins'])
-        && request.resource.data.wins == 1 && wheel().dailyMax >= 1;
-      allow update: if id.matches('day-.*') && request.resource.data.keys().hasOnly(['wins'])
-        && request.resource.data.wins == resource.data.wins + 1 && request.resource.data.wins <= wheel().dailyMax;
+      allow create: if id.matches('day-.*') && request.resource.data.keys().hasOnly(['wins','sinceWin'])
+        && ((request.resource.data.wins == 1 && request.resource.data.sinceWin == 0 && wheel().dailyMax >= 1)
+          || (request.resource.data.wins == 0 && request.resource.data.sinceWin == 1));
+      allow update: if id.matches('day-.*') && request.resource.data.keys().hasOnly(['wins','sinceWin'])
+        && ((request.resource.data.wins == resource.data.wins + 1 && request.resource.data.sinceWin == 0 && request.resource.data.wins <= wheel().dailyMax)
+          || (request.resource.data.wins == resource.data.wins && request.resource.data.sinceWin == resource.data.get('sinceWin', 0) + 1));
     }
     match /spins/{phone} {
       allow get: if true;
