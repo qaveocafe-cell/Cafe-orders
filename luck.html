@@ -81,6 +81,7 @@ async function boot() {
   // شرائح العجلة: الجوايز متداخلة مع "حظ أوفر"
   W.prizes.forEach(p => { segs.push({ t: p.name, win: true }); segs.push({ t: 'حظ أوفر', win: false }); });
   drawWheel();
+  try { const st = await getDoc(doc(db, 'promo', 'day-' + dayStr())); if (st.exists() && (+st.data().wins || 0) >= (+W.dailyMax || 0)) soldOut(); } catch {}
   const saved = localStorage.getItem('qaveoSpin'); if (saved) try { const r = JSON.parse(saved); if ((r.round || 1) === (W.round || 1)) showResult(r, true); } catch {}
 }
 
@@ -114,6 +115,7 @@ $('#spin') && ($('#spin').onclick = async () => {
     if (prev.exists()) { showResult(prev.data(), true); $('#err').textContent = 'الرقم هذا لف العجلة في الدورة هذي 🙂 استنى الدورة الجاية'; return; }
     const day = dayStr(), st = await getDoc(doc(db, 'promo', 'day-' + day));
     const S = st.exists() ? st.data() : {}, winsToday = +S.wins || 0, since = +S.sinceWin || 0, G = +W.guaranteeEvery || 0;
+    if (winsToday >= (+W.dailyMax || 0)) { soldOut(); return; }
     const forced = G > 0 && since + 1 >= G;   // ضمان: بعد كم لفّة خسرانة، اللي بعدها يربح
     let win = (forced || Math.random() * 100 < (+W.winRate || 0)) && winsToday < (+W.dailyMax || 0);
     const prize = win ? pickPrize() : '';
@@ -135,6 +137,13 @@ $('#spin') && ($('#spin').onclick = async () => {
     $('#err').textContent = /permission/.test(e.code || '') ? 'العرض مش متاح توا، ولا الرقم لف قبل' : 'صار خطأ، تأكد من النت وعاود';
   }
 });
+
+function soldOut() {
+  $('#form').style.display = 'none';
+  $('#res').innerHTML = `<div class="big">⏳</div><h2>جوايز اليوم خلصت</h2><p>كل جوايز اليوم تربحت 🎉 حاول بكرة إن شاء الله، العجلة تستناك من الصبح.</p>
+    <a class="btn" href="./" style="text-decoration:none">☕ شوف المنيو</a>`;
+  $('#res').classList.add('show');
+}
 
 function showResult(r, again) {
   $('#form').style.display = 'none';

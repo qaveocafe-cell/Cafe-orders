@@ -6,7 +6,7 @@
 <title>لوحة الطلبات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 <meta name="theme-color" content="#4a5842">
 <link rel="icon" href="logo.svg">
 </head>
@@ -45,6 +45,7 @@
       <button class="pill on" data-tab="active">الشغّالة <span id="cActive"></span></button>
       <button class="pill" data-tab="closed">المنتهية</button>
       <button class="pill" data-tab="pos">🧾 طلب داخل الكافي</button>
+      <button class="pill" data-tab="wins">🎁 الرابحين <span id="cWins"></span></button>
       <button class="pill adminOnly" data-tab="menu">المنيو</button>
       <button class="pill adminOnly" data-tab="report">الحسبة</button>
       <button class="pill adminOnly" data-tab="users">الحسابات</button>
@@ -55,7 +56,7 @@
     </nav>
   </div></header>
   <div class="wrap"><div id="appStatus" class="hidden"></div><div class="grid" id="grid"></div><div id="menuAdmin" class="hidden"></div>
-    <div id="posView" class="hidden"></div><div id="reportView" class="hidden"></div><div id="usersView" class="hidden"></div><div id="promoView" class="hidden"></div></div>
+    <div id="posView" class="hidden"></div><div id="reportView" class="hidden"></div><div id="usersView" class="hidden"></div><div id="promoView" class="hidden"></div><div id="winsView" class="hidden"></div></div>
   <div class="sheet hidden" id="modal"><div class="panel" id="modalBody"></div></div>
 </div>
 
@@ -210,11 +211,36 @@ function watchPrizes() {
   if (unsubP) unsubP();
   unsubP = onSnapshot(query(collection(db, 'spins'), where('redeemed', '==', false)), snap => {
     prizes = {}; snap.forEach(d => { const x = d.data(); if (x.win) prizes[x.phone] = { id: d.id, ...x }; });
-    if (tab === 'active' || tab === 'closed') render();
+    const n = Object.values(prizes).filter(validPrize).length; $('#cWins').textContent = n ? '(' + n + ')' : '';
+    if (tab === 'active' || tab === 'closed') render(); else if (tab === 'wins') renderWins();
   }, () => {});
 }
 const normPhone = p => { p = String(p || '').replace(/[^0-9+]/g, ''); if (p.startsWith('+218')) p = '0' + p.slice(4); if (p.startsWith('218')) p = '0' + p.slice(3); return p; };
-const prizeFor = o => { const w = prizes[normPhone(o.phone)]; if (!w) return null; const ms = w.createdAt?.toMillis?.() || 0; return Date.now() - ms <= (w.validDays || 7) * 864e5 ? w : null; };
+const validPrize = w => Date.now() - (w.createdAt?.toMillis?.() || 0) <= (w.validDays || 7) * 864e5;
+const prizeFor = o => { const w = prizes[normPhone(o.phone)]; return w && validPrize(w) ? w : null; };
+let winQ = '';
+function renderWins() {
+  const box = $('#winsView');
+  const list = Object.values(prizes).filter(validPrize).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  const q = normPhone(winQ), shown = q ? list.filter(w => w.phone.includes(q) || (w.code || '').toLowerCase().includes(winQ.toLowerCase().trim())) : list;
+  const exp = w => new Date((w.createdAt?.toMillis?.() || 0) + (w.validDays || 7) * 864e5).toLocaleDateString('ar-LY', { day: 'numeric', month: 'long', timeZone: 'Africa/Tripoli' });
+  box.innerHTML = `<div class="winhead"><h2>🎁 الرابحين في "انت وحظك"</h2>
+      <p class="meta">الزبون يورّيك رقم تلفونه ولا كود الجايزة. لقاه هني، وسلّمه الجايزة مع طلبه، واضغط "تسليم".</p>
+      <input id="winSearch" type="search" inputmode="tel" dir="ltr" placeholder="دوّر برقم التلفون ولا الكود" value="${esc(winQ)}"></div>
+    ${shown.length ? `<div class="winlist">${shown.map(w => `<div class="wincard">
+        <div><b class="wph" dir="ltr">${esc(w.phone)}</b><span class="meta">${esc(w.name || '')}</span></div>
+        <div class="wpz">${esc(w.prize)}</div>
+        <div class="meta">الكود <b dir="ltr">${esc(w.code || '')}</b> • صالحة لين ${exp(w)}</div>
+        <button class="btn small" data-give="${esc(w.id)}" data-ph="${esc(w.phone)}">✓ تسليم الجايزة</button></div>`).join('')}</div>`
+      : `<p class="empty">${q ? 'ما فيش جايزة صالحة للرقم هذا' : 'ما فيش جوايز مستنية تسليم توا'}</p>`}`;
+  const inp = $('#winSearch'); inp.oninput = () => { winQ = inp.value; const pos = inp.selectionStart; renderWins(); const n = $('#winSearch'); n.focus(); try { n.setSelectionRange(pos, pos); } catch {} };
+  box.querySelectorAll('[data-give]').forEach(b => b.onclick = async () => {
+    if (!confirm('تسليم الجايزة للرقم ' + b.dataset.ph + '؟')) return;
+    b.disabled = true;
+    try { await updateDoc(doc(db, 'spins', b.dataset.give), { redeemed: true, redeemedAt: serverTimestamp(), redeemedBy: myName || me.email || '' }); }
+    catch (er) { alert('ما تسجّلش: ' + (er.code || '')); b.disabled = false; }
+  });
+}
 
 async function loadPrices() {
   try { const s = await getDocs(collection(db, 'items')); prices = {}; s.forEach(d => prices[d.id] = d.data().price); } catch {}
@@ -284,7 +310,8 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   $('#usersView').classList.toggle('hidden', tab !== 'users');
   $('#posView').classList.toggle('hidden', tab !== 'pos');
   $('#promoView').classList.toggle('hidden', tab !== 'promo');
-  if (tab === 'promo') loadPromo(); else if (tab === 'pos') loadPos(); else if (tab === 'menu') loadMenuAdmin(); else if (tab === 'report') loadReport(); else if (tab === 'users') loadUsers(); else render();
+  $('#winsView').classList.toggle('hidden', tab !== 'wins');
+  if (tab === 'wins') renderWins(); else if (tab === 'promo') loadPromo(); else if (tab === 'pos') loadPos(); else if (tab === 'menu') loadMenuAdmin(); else if (tab === 'report') loadReport(); else if (tab === 'users') loadUsers(); else render();
 });
 
 // ===== التنبيه: صوت + إشعار =====
