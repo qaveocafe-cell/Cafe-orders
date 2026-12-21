@@ -6,7 +6,7 @@
 <title>لوحة الطلبات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <meta name="theme-color" content="#4a5842">
 <link rel="icon" href="logo.svg">
 </head>
@@ -654,7 +654,7 @@ function renderReport(closed, hist) {
       <button class="btn small light" id="addInc">➕ مبيعات كاونتر</button>
       <button class="btn small light" id="mngW">⚙️ العمال</button></div>` : ''}
     <div class="report">
-      <div class="rhead"><img src="logo.svg" alt=""><div><h2>${isDay ? 'حسبة يوم ' + r.day : 'حسبة شهر ' + r.month}</h2>
+      <div class="rhead"><img src="logo.svg" alt=""><div><h2>${isDay ? 'حسبة يوم ' : 'حسبة شهر '}<bdi dir="ltr">${isDay ? r.day : r.month}</bdi></h2>
         <p class="meta">${isDay ? (closed ? `تسكّرت ${closed.closedAtText || ''} بواسطة ${esc(closed.closedBy || '')}` : 'لسه ما تسكّرتش') : `${Object.keys(r.byDay).length} يوم فيه حركة`}</p></div></div>
       ${r.open ? `<div class="warnbox noprint">⚠️ فيه ${r.open} طلب لسه ما تسلّمش (محسوبين في المبيعات). غيّر حالتهم لـ"تم" ولا "ملغي" قبل التسكير.</div>` : ''}
       <div class="stats">
@@ -665,7 +665,7 @@ function renderReport(closed, hist) {
         ${card('داخل الكافي', r.dinein || 0)}${card('استلام', r.pickup)}${card('توصيل', r.delivery)}${card('رسوم التوصيل', money(r.fees))}
       </div>
       ${!isDay && Object.keys(r.byDay).length ? `<h3>الأيام</h3><table class="rtable"><tr><th>اليوم</th><th>الطلبات</th><th>المبيعات</th><th>مصاريف+يوميات</th><th>الصافي</th></tr>
-        ${Object.entries(r.byDay).sort().map(([d, v]) => `<tr><td><a href="#" data-day="${d}">${d}</a></td><td>${v.n}</td><td>${money(r3(v.sales))}</td><td>${money(r3(v.exp))}</td><td>${money(r3(v.sales - v.exp))}</td></tr>`).join('')}</table>` : ''}
+        ${Object.entries(r.byDay).sort().map(([d, v]) => `<tr><td><a href="#" data-day="${d}" dir="ltr">${d}</a></td><td>${v.n}</td><td>${money(r3(v.sales))}</td><td>${money(r3(v.exp))}</td><td>${money(r3(v.sales - v.exp))}</td></tr>`).join('')}</table>` : ''}
       ${Object.keys(r.expCats).length ? `<h3>المصاريف حسب النوع</h3><table class="rtable">${Object.entries(r.expCats).map(([c, v]) => `<tr><td>${esc(c)}</td><td>${money(v)}</td></tr>`).join('')}</table>` : ''}
       <h3>المصاريف واليوميات${isDay ? '' : ' (تفصيل)'}</h3>
       ${ledRows ? `<table class="rtable"><tr><th>النوع</th><th>البيان</th><th>المبلغ</th><th class="noprint"></th></tr>${ledRows}</table>` : '<p class="meta">ما فيش مصاريف مسجّلة</p>'}
@@ -673,7 +673,7 @@ function renderReport(closed, hist) {
       ${r.top.length ? `<table class="rtable"><tr><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr>${r.top.map(t => `<tr><td>${esc(t.name)}</td><td>${t.qty}</td><td>${money(t.total)}</td></tr>`).join('')}</table>` : '<p class="meta">ما فيش طلبات من المنظومة في الفترة هذي</p>'}
     </div>
     <div class="noprint"><h3>آخر الحسبات المسكّرة</h3>
-      ${hist.length ? `<table class="rtable"><tr><th>اليوم</th><th>المبيعات</th><th>المصاريف</th><th>الصافي</th><th>سكّرها</th></tr>${hist.map(h => `<tr><td><a href="#" data-day="${h.day}">${h.day}</a></td><td>${money(+h.revenue || 0)}</td><td>${money(r3((+h.expenses || 0) + (+h.wages || 0)))}</td><td>${money(h.net != null ? +h.net : +h.revenue || 0)}</td><td>${esc(h.closedBy || '')}</td></tr>`).join('')}</table>` : '<p class="meta">ما فيش حسبات مسكّرة لسه</p>'}
+      ${hist.length ? `<table class="rtable"><tr><th>اليوم</th><th>المبيعات</th><th>المصاريف</th><th>الصافي</th><th>سكّرها</th></tr>${hist.map(h => `<tr><td><a href="#" data-day="${h.day}" dir="ltr">${h.day}</a></td><td>${money(+h.revenue || 0)}</td><td>${money(r3((+h.expenses || 0) + (+h.wages || 0)))}</td><td>${money(h.net != null ? +h.net : +h.revenue || 0)}</td><td>${esc(h.closedBy || '')}</td></tr>`).join('')}</table>` : '<p class="meta">ما فيش حسبات مسكّرة لسه</p>'}
     </div>`;
   const V = $('#reportView');
   V.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { reportMode = b.dataset.mode; loadReport(true); });
