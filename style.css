@@ -304,3 +304,10 @@ img{max-width:100%}
 /* شاشات كبيرة وتلفزيون: تكبير متناسق */
 @media (min-width:1700px){body{zoom:1.2}}
 @media (min-width:2400px){body{zoom:1.6}}
+/* أدوات المدير على الطلبات */
+.adminacts{display:flex;gap:14px;justify-content:flex-end;border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
+.adminacts .link{font-size:14px}
+a.bad,.link.bad{color:var(--bad,#b3261e)}
+.dangerzone{margin-top:28px;border:1px solid #f0c4c0;background:#fff7f6;border-radius:14px;padding:12px 14px}
+.dangerzone h3{margin-top:0;color:var(--bad,#b3261e)}
+.btn.danger{background:var(--bad,#b3261e);color:#fff}

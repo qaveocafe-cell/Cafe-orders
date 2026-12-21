@@ -6,7 +6,7 @@
 <title>لوحة الطلبات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 <meta name="theme-color" content="#4a5842">
 <link rel="icon" href="logo.svg">
 </head>
@@ -233,13 +233,22 @@ function render() {
         ${nx ? `<button data-id="${esc(o.id)}" data-s="${nx[0]}">${nx[1]}</button>` : ''}
         ${!['done', 'cancelled'].includes(o.status) ? `<button class="ghost" data-id="${esc(o.id)}" data-num="${esc(o.num)}" data-s="cancelled">إلغاء</button>` : ''}
       </div>` : ''}
+      ${canManage() ? `<div class="adminacts"><button class="link" data-edit="${esc(o.id)}">✏️ تعديل</button><button class="link bad" data-delo="${esc(o.id)}" data-num="${esc(o.num)}">🗑 حذف</button></div>` : ''}
     </div>`;
   }).join('');
 }
+const canManage = () => isAdmin() && ADMIN_PAGE;
 // 09XXXXXXXX → 2189XXXXXXXX
 function waNum(p) { p = String(p).replace(/[^0-9]/g, ''); return p.startsWith('0') ? '218' + p.slice(1) : p; }
 
 $('#grid').onclick = async e => {
+  const ed = e.target.closest('[data-edit]'); if (ed && canManage()) { editOrder(ed.dataset.edit); return; }
+  const dl = e.target.closest('[data-delo]');
+  if (dl && canManage()) {
+    if (!confirm('حذف الطلب #' + dl.dataset.num + ' نهائياً؟ ما يرجعش.')) return;
+    try { await deleteDoc(doc(db, 'orders', dl.dataset.delo)); } catch (err) { alert('ما قدرناش نحذفوه: ' + (err.code || '')); }
+    return;
+  }
   const b = e.target.closest('[data-s]'); if (!b) return;
   if (window.CafeApp && CafeApp.stopRing) try { CafeApp.stopRing(); } catch {} // الموظف شاف الطلب
   if (b.dataset.s === 'cancelled' && !confirm('تبي تلغي الطلب #' + b.dataset.num + '؟')) return;
@@ -567,6 +576,68 @@ async function savePos(lines, total) {
   } catch (e) { console.error(e); $('#pErr').textContent = 'ما تسجّلش: ' + (e.code || e.message || ''); btn.disabled = false; }
 }
 
+
+// ===== تعديل طلب (المدير بس) =====
+async function editOrder(id) {
+  let o = orders.find(x => x.id === id);
+  if (!o) { const d = await getDoc(doc(db, 'orders', id)); if (!d.exists()) return; o = { id, ...d.data() }; }
+  let items = (o.items || []).map(i => ({ ...i }));
+  const draw = () => {
+    const sub = r3(items.reduce((t, i) => t + i.price * i.qty, 0));
+    openModal(`<button class="close" data-close>✕</button>
+      <h2>تعديل الطلب #${esc(o.num)}</h2>
+      ${items.map((i, k) => `<div class="pline"><span>${esc(i.name)} <small class="meta">${money(+i.price)}</small></span>
+        <span class="qty"><button data-ek="${k}" data-d="-1">−</button><b>${i.qty}</b><button data-ek="${k}" data-d="1">+</button></span><span>${money(r3(i.price * i.qty))}</span></div>`).join('') || '<p class="meta">ما فيش أصناف</p>'}
+      <label>الحالة<select id="eS">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label>الدفع<select id="eP"><option value="cash" ${o.payment !== 'whatsapp' ? 'selected' : ''}>كاش</option><option value="whatsapp" ${o.payment === 'whatsapp' ? 'selected' : ''}>دفع إلكتروني</option></select></label>
+      <label>الاسم<input id="eN" maxlength="60" value="${esc(o.name || '')}"></label>
+      <label>الهاتف<input id="eT" maxlength="16" dir="ltr" value="${esc(o.phone || '')}"></label>
+      ${o.type === 'delivery' ? `<label>العنوان<input id="eA" maxlength="300" value="${esc(o.address || '')}"></label>
+        <label>رسوم التوصيل<input id="eF" type="number" step="0.25" min="0" value="${+o.fee || 0}"></label>` : ''}
+      <label>ملاحظات<input id="eO" maxlength="300" value="${esc(o.notes || '')}"></label>
+      <div class="ptotal">الإجمالي <b id="eTot">${money(r3(sub + (+o.fee || 0)))}</b></div>
+      <button class="btn" id="eSave">حفظ التعديل</button><div class="err" id="eErr"></div>`);
+    document.querySelectorAll('[data-ek]').forEach(b => b.onclick = () => {
+      keep(); const k = +b.dataset.ek; items[k].qty += +b.dataset.d; if (items[k].qty <= 0) items.splice(k, 1); draw();
+    });
+    $('#eSave').onclick = save;
+  };
+  const keep = () => { o = { ...o, status: $('#eS').value, payment: $('#eP').value, name: $('#eN').value, phone: $('#eT').value, notes: $('#eO').value,
+    ...(o.type === 'delivery' ? { address: $('#eA').value, fee: +$('#eF').value || 0 } : {}) }; };
+  const save = async () => {
+    keep();
+    if (!items.length) { $('#eErr').textContent = 'الطلب لازم فيه صنف واحد على الأقل، ولا احذفه'; return; }
+    const subtotal = r3(items.reduce((t, i) => t + i.price * i.qty, 0)), fee = o.type === 'delivery' ? r3(+o.fee || 0) : (+o.fee || 0);
+    $('#eSave').disabled = true;
+    try {
+      await updateDoc(doc(db, 'orders', id), { items, subtotal, fee, total: r3(subtotal + fee), status: o.status, payment: o.payment,
+        name: o.name.trim() || 'زبون', phone: o.phone.trim(), notes: o.notes.trim(), ...(o.type === 'delivery' ? { address: o.address.trim() } : {}),
+        updatedAt: serverTimestamp(), editedBy: me.email || '' });
+      closeModal(); if (tab === 'report') loadReport(true);
+    } catch (err) { $('#eErr').textContent = 'ما تحفظش: ' + (err.code || ''); $('#eSave').disabled = false; }
+  };
+  draw();
+}
+
+// ===== مسح البيانات التجريبية (المدير بس) =====
+async function wipeTestData() {
+  const word = prompt('هذا يمسح كل الطلبات وكل الحسابات المسكّرة والمصاريف واليوميات، ويرجّع ترقيم الطلبات من 1.\nالمنيو والعمال والحسابات (المستخدمين) يقعدوا زي ما هم.\n\nللتأكيد اكتب: مسح');
+  if ((word || '').trim() !== 'مسح') return;
+  try {
+    let n = 0;
+    for (const col of ['orders', 'closures', 'ledger']) {
+      const snap = await getDocs(collection(db, col));
+      for (let i = 0; i < snap.docs.length; i += 400) {
+        const b = writeBatch(db); snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit();
+      }
+      n += snap.size;
+    }
+    await setDoc(doc(db, 'meta', 'counter'), { n: 0 });
+    alert(`تم ✓ — انمسح ${n} سجل، والطلب الجاي رقمه 1.`);
+    loadReport(true);
+  } catch (e) { console.error(e); alert('ما كملش المسح: ' + (e.code || e.message || '')); }
+}
+
 // ===== الحسابات: يومية + شهرية + مصاريف + يوميات العمال =====
 const PAYL = { cash: 'كاش', whatsapp: 'دفع إلكتروني' };
 const EXP_CATS = ['مشتريات وخامات', 'إيجار', 'كهرباء ومياه', 'غاز', 'صيانة', 'نظافة', 'توصيل', 'أخرى'];
@@ -621,6 +692,7 @@ async function loadReport(keepDay) {
       expenses, wages, net: r3(ordersSales + counter - expenses - wages),
       expCats, byDay,
       top: Object.entries(items).sort((a, b) => b[1].qty - a[1].qty).map(([name, v]) => ({ name, qty: v.qty, total: r3(v.total) })),
+      list: os.slice().reverse(),
       ledger: led.sort((a, b) => (a.day || '').localeCompare(b.day || '')), openList: open,
     };
     const closed = reportMode === 'day' ? await getDoc(doc(db, 'closures', reportDay)) : null;
@@ -669,17 +741,28 @@ function renderReport(closed, hist) {
       ${Object.keys(r.expCats).length ? `<h3>المصاريف حسب النوع</h3><table class="rtable">${Object.entries(r.expCats).map(([c, v]) => `<tr><td>${esc(c)}</td><td>${money(v)}</td></tr>`).join('')}</table>` : ''}
       <h3>المصاريف واليوميات${isDay ? '' : ' (تفصيل)'}</h3>
       ${ledRows ? `<table class="rtable"><tr><th>النوع</th><th>البيان</th><th>المبلغ</th><th class="noprint"></th></tr>${ledRows}</table>` : '<p class="meta">ما فيش مصاريف مسجّلة</p>'}
+      ${ADMIN_PAGE && r.list.length ? `<h3 class="noprint">طلبات ${isDay ? 'اليوم' : 'الشهر'} (${r.list.length})</h3><table class="rtable noprint"><tr><th>#</th><th>الوقت</th><th>الزبون</th><th>الحالة</th><th>المبلغ</th><th></th></tr>
+        ${r.list.map(o => `<tr><td>${esc(o.num)}</td><td dir="ltr">${new Date(o.createdAt?.toMillis?.() || 0).toLocaleString('en-GB', { timeZone: 'Africa/Tripoli', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(o.name || '')}</td><td>${ST[o.status] || ''}</td><td>${money(+o.total || 0)}</td>
+        <td><a href="#" data-redit="${o.id}">تعديل</a> • <a href="#" class="bad" data-rdel="${o.id}" data-num="${esc(o.num)}">حذف</a></td></tr>`).join('')}</table>` : ''}
       <h3>الأصناف المباعة</h3>
       ${r.top.length ? `<table class="rtable"><tr><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr>${r.top.map(t => `<tr><td>${esc(t.name)}</td><td>${t.qty}</td><td>${money(t.total)}</td></tr>`).join('')}</table>` : '<p class="meta">ما فيش طلبات من المنظومة في الفترة هذي</p>'}
     </div>
     <div class="noprint"><h3>آخر الحسبات المسكّرة</h3>
       ${hist.length ? `<table class="rtable"><tr><th>اليوم</th><th>المبيعات</th><th>المصاريف</th><th>الصافي</th><th>سكّرها</th></tr>${hist.map(h => `<tr><td><a href="#" data-day="${h.day}" dir="ltr">${h.day}</a></td><td>${money(+h.revenue || 0)}</td><td>${money(r3((+h.expenses || 0) + (+h.wages || 0)))}</td><td>${money(h.net != null ? +h.net : +h.revenue || 0)}</td><td>${esc(h.closedBy || '')}</td></tr>`).join('')}</table>` : '<p class="meta">ما فيش حسبات مسكّرة لسه</p>'}
-    </div>`;
+    </div>
+    ${ADMIN_PAGE ? `<div class="noprint dangerzone"><h3>البيانات التجريبية</h3><p class="meta">قبل التشغيل الرسمي: امسح كل الطلبات والحسابات التجريبية مرة وحدة.</p>
+      <button class="btn small danger" id="wipeAll">🗑 مسح كل الطلبات والحسابات التجريبية</button></div>` : ''}`;
   const V = $('#reportView');
   V.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { reportMode = b.dataset.mode; loadReport(true); });
   if ($('#rDay')) $('#rDay').onchange = e => { reportDay = e.target.value || todayStr(); loadReport(true); };
   if ($('#rMonth')) $('#rMonth').onchange = e => { const m = e.target.value; if (m) { reportDay = m === todayStr().slice(0, 7) ? todayStr() : m + '-01'; loadReport(true); } };
   $('#rPrint').onclick = () => window.print();
+  if ($('#wipeAll')) $('#wipeAll').onclick = wipeTestData;
+  V.querySelectorAll('[data-redit]').forEach(a => a.onclick = e => { e.preventDefault(); editOrder(a.dataset.redit); });
+  V.querySelectorAll('[data-rdel]').forEach(a => a.onclick = async e => {
+    e.preventDefault(); if (!confirm('حذف الطلب #' + a.dataset.num + ' نهائياً؟')) return;
+    try { await deleteDoc(doc(db, 'orders', a.dataset.rdel)); loadReport(true); } catch (er) { alert('ما قدرناش نحذفوه: ' + (er.code || '')); }
+  });
   V.querySelectorAll('[data-day]').forEach(a => a.onclick = e => { e.preventDefault(); reportDay = a.dataset.day; reportMode = 'day'; loadReport(true); });
   V.querySelectorAll('[data-del]').forEach(a => a.onclick = async e => {
     e.preventDefault(); if (!confirm('نحذفوا السطر هذا؟')) return;
@@ -688,7 +771,7 @@ function renderReport(closed, hist) {
   if ($('#rClose')) $('#rClose').onclick = async () => {
     const msg = `تسكير حسبة يوم ${r.day}؟\nالمبيعات ${money(r.revenue)} — المصاريف ${money(r3(r.expenses + r.wages))} — الصافي ${money(r.net)}`;
     if (!confirm((r.open ? `فيه ${r.open} طلب لسه ما تسلّمش.\n` : '') + msg)) return;
-    const { ledger, openList, byDay, ...save } = r;
+    const { ledger, openList, byDay, list, ...save } = r;
     try {
       await setDoc(doc(db, 'closures', r.day), { ...save, closedAt: serverTimestamp(),
         closedAtText: new Date().toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }),
