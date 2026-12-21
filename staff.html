@@ -6,7 +6,7 @@
 <title>لوحة الطلبات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <meta name="theme-color" content="#4a5842">
 <link rel="icon" href="logo.svg">
 </head>
@@ -29,15 +29,19 @@
     <div class="tools">
       <button class="pill on" data-tab="active">الشغّالة <span id="cActive"></span></button>
       <button class="pill" data-tab="closed">المنتهية</button>
-      <button class="pill" data-tab="menu">المنيو</button>
+      <button class="pill adminOnly" data-tab="menu">المنيو</button>
+      <button class="pill adminOnly" data-tab="report">الحسبة</button>
+      <button class="pill adminOnly" data-tab="users">الحسابات</button>
       <button class="pill" id="alerts">🔔 فعّل التنبيه</button>
-      <a class="pill" href="qr.html" style="text-decoration:none">كود QR</a>
-      <button class="pill hidden" id="appSettings" onclick="CafeApp.settings()">⚙️ الرابط</button>
+      <a class="pill adminOnly" href="qr.html" style="text-decoration:none">كود QR</a>
+      <button class="pill hidden adminOnly" id="appSettings" onclick="CafeApp.settings()">⚙️ الرابط</button>
+      <span class="pill rolebadge" id="roleBadge"></span>
       <button class="pill" id="logout">خروج</button>
       <span class="live" id="live">...</span>
     </div>
   </div></header>
-  <div class="wrap"><div class="grid" id="grid"></div><div id="menuAdmin" class="hidden"></div></div>
+  <div class="wrap"><div class="grid" id="grid"></div><div id="menuAdmin" class="hidden"></div>
+    <div id="reportView" class="hidden"></div><div id="usersView" class="hidden"></div></div>
   <div class="sheet hidden" id="modal"><div class="panel" id="modalBody"></div></div>
 </div>
 
@@ -45,7 +49,8 @@
 import { app, db, configured, money, esc, $, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
          query, where, orderBy, limit, onSnapshot, serverTimestamp, Timestamp, writeBatch, increment } from './fb.js?v=3';
 if (window.CafeApp) document.getElementById('appSettings').classList.remove('hidden');
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, createUserWithEmailAndPassword } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 
 const ST = { new: 'جديد', preparing: 'قيد التجهيز', ready: 'جاهز للاستلام', delivering: 'خرج للتوصيل', done: 'تم التسليم', cancelled: 'ملغي' };
 const NEXT = {
@@ -90,15 +95,39 @@ $('#logout').onclick = async () => {
 };
 
 function stop() {
+  role = null; me = null;
   if (unsub) { unsub(); unsub = null; }
   clearInterval(resubTimer);
   $('#board').classList.add('hidden'); $('#loginView').classList.remove('hidden');
 }
 
+// ===== الصلاحيات: مدير ولا موظف =====
+const OWNER = 'cafe.tablte@gmail.com'; // حساب المالك، دايماً مدير
+let role = null, me = null;
+async function loadRole(user) {
+  me = user;
+  if ((user.email || '').toLowerCase() === OWNER) {
+    role = 'admin';
+    try { await setDoc(doc(db, 'users', user.uid), { email: user.email.toLowerCase(), name: 'المالك', role: 'admin', owner: true }, { merge: true }); } catch {}
+    return;
+  }
+  try { const d = await getDoc(doc(db, 'users', user.uid)); role = d.exists() ? d.data().role : null; }
+  catch { role = null; }
+}
+const isAdmin = () => role === 'admin';
+
 async function start() {
+  await loadRole(auth.currentUser);
+  if (!role) {
+    $('#loginErr').textContent = 'حسابك مش مفعّل في المنظومة، كلّم المدير.';
+    await signOut(auth); return;
+  }
   $('#loginView').classList.add('hidden'); $('#board').classList.remove('hidden');
+  document.querySelectorAll('.adminOnly').forEach(el => el.classList.toggle('hidden', !isAdmin() || (el.id === 'appSettings' && !window.CafeApp)));
+  $('#roleBadge').textContent = (isAdmin() ? '👑 مدير' : '👤 موظف') + ' • ' + (me.email || '');
+  if (!isAdmin() && ['menu', 'report', 'users'].includes(tab)) tab = 'active';
   // أول مرة: نجهّزوا عدّاد الطلبات
-  try {
+  if (isAdmin()) try {
     const c = await getDoc(doc(db, 'meta', 'counter'));
     if (!c.exists()) await setDoc(doc(db, 'meta', 'counter'), { n: 0 });
   } catch (e) { console.error(e); $('#live').textContent = '⚠️ تأكد من قواعد الحماية (Rules)'; }
@@ -121,7 +150,7 @@ function subscribe() {
     if (fresh.length) notify(fresh);
     first = false;
     $('#live').textContent = 'متصل • ' + new Date().toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tripoli' });
-    if (tab !== 'menu') render();
+    if (tab === 'active' || tab === 'closed') render();
   }, err => { console.error(err); $('#live').textContent = '⚠️ مش متصل'; });
 }
 
@@ -163,6 +192,7 @@ function waNum(p) { p = String(p).replace(/[^0-9]/g, ''); return p.startsWith('0
 
 $('#grid').onclick = async e => {
   const b = e.target.closest('[data-s]'); if (!b) return;
+  if (window.CafeApp && CafeApp.stopRing) try { CafeApp.stopRing(); } catch {} // الموظف شاف الطلب
   if (b.dataset.s === 'cancelled' && !confirm('تبي تلغي الطلب #' + b.dataset.num + '؟')) return;
   b.disabled = true;
   try { await updateDoc(doc(db, 'orders', b.dataset.id), { status: b.dataset.s, updatedAt: serverTimestamp() }); }
@@ -171,9 +201,11 @@ $('#grid').onclick = async e => {
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   tab = b.dataset.tab;
   document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
-  $('#grid').classList.toggle('hidden', tab === 'menu');
+  $('#grid').classList.toggle('hidden', !['active', 'closed'].includes(tab));
   $('#menuAdmin').classList.toggle('hidden', tab !== 'menu');
-  if (tab === 'menu') loadMenuAdmin(); else render();
+  $('#reportView').classList.toggle('hidden', tab !== 'report');
+  $('#usersView').classList.toggle('hidden', tab !== 'users');
+  if (tab === 'menu') loadMenuAdmin(); else if (tab === 'report') loadReport(); else if (tab === 'users') loadUsers(); else render();
 });
 
 // ===== التنبيه: صوت + إشعار =====
@@ -199,7 +231,10 @@ function beep() {
 function notify(fresh) {
   if (alertsOn) beep();
   if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
-  if (window.CafeApp) return; // التطبيق على التابلت يطلّع الإشعار بنفسه
+  if (window.CafeApp) { // التطبيق يرن بصوت عالي على طول
+    try { fresh.forEach(o => CafeApp.ring(o.id, String(o.num), o.type || '', (o.items || []).map(i => `${i.qty}× ${i.name}`).join('، '), +o.total || 0)); } catch {}
+    return;
+  }
   if ('Notification' in window && Notification.permission === 'granted') {
     fresh.forEach(async o => {
       const title = `طلب جديد #${o.num} — ${o.type === 'delivery' ? 'توصيل' : 'استلام'}`;
@@ -373,6 +408,138 @@ function shrink(file) {
     img.onerror = () => { URL.revokeObjectURL(url); fail(); };
     img.src = url;
   });
+}
+
+// ===== الحسبة اليومية =====
+const PAYL = { cash: 'كاش', whatsapp: 'دفع إلكتروني' };
+const todayStr = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); // توقيت ليبيا +2
+const dayRange = d => { const [y, m, dd] = d.split('-').map(Number); const s = Date.UTC(y, m - 1, dd) - 2 * 3600e3; return [s, s + 86400e3]; };
+let reportDay = null, reportData = null;
+
+async function loadReport() {
+  reportDay = reportDay || todayStr();
+  const box = $('#reportView');
+  box.innerHTML = '<p class="empty">جاري الحساب...</p>';
+  try {
+    const [s, e] = dayRange(reportDay);
+    const snap = await getDocs(query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromMillis(s)), where('createdAt', '<', Timestamp.fromMillis(e)), orderBy('createdAt')));
+    const os = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const done = os.filter(o => o.status === 'done'), canc = os.filter(o => o.status === 'cancelled');
+    const open = os.filter(o => !['done', 'cancelled'].includes(o.status));
+    const sum = a => Math.round(a.reduce((t, o) => t + (+o.total || 0), 0) * 1000) / 1000;
+    const items = {};
+    done.forEach(o => (o.items || []).forEach(i => { items[i.name] = items[i.name] || { qty: 0, total: 0 }; items[i.name].qty += +i.qty; items[i.name].total += i.qty * i.price; }));
+    reportData = {
+      day: reportDay, orders: os.length, done: done.length, cancelled: canc.length, open: open.length,
+      revenue: sum(done), cash: sum(done.filter(o => o.payment !== 'whatsapp')), online: sum(done.filter(o => o.payment === 'whatsapp')),
+      pickup: done.filter(o => o.type !== 'delivery').length, delivery: done.filter(o => o.type === 'delivery').length,
+      fees: Math.round(done.reduce((t, o) => t + (+o.fee || 0), 0) * 1000) / 1000,
+      top: Object.entries(items).sort((a, b) => b[1].qty - a[1].qty).map(([name, v]) => ({ name, qty: v.qty, total: Math.round(v.total * 1000) / 1000 })),
+    };
+    const closed = await getDoc(doc(db, 'closures', reportDay));
+    const hist = await getDocs(query(collection(db, 'closures'), orderBy('day', 'desc'), limit(14)));
+    renderReport(closed.exists() ? closed.data() : null, hist.docs.map(d => d.data()));
+  } catch (e) { console.error(e); box.innerHTML = '<p class="empty">ما قدرناش نجيبوا الحسبة</p>'; }
+}
+
+function renderReport(closed, hist) {
+  const r = reportData;
+  const card = (t, v, cls = '') => `<div class="stat ${cls}"><span>${t}</span><b>${v}</b></div>`;
+  $('#reportView').innerHTML = `
+    <div class="rtools noprint">
+      <label>اليوم <input type="date" id="rDay" value="${r.day}" max="${todayStr()}"></label>
+      <button class="btn small light" id="rPrint">🖨️ طباعة</button>
+      <button class="btn small" id="rClose">${closed ? '🔁 إعادة التسكير' : '🔒 تسكير الحسبة'}</button>
+    </div>
+    <div class="report">
+      <div class="rhead"><img src="logo.svg" alt=""><div><h2>حسبة يوم ${r.day}</h2>
+        <p class="meta">${closed ? `تسكّرت ${closed.closedAtText || ''} بواسطة ${esc(closed.closedBy || '')}` : 'لسه ما تسكّرتش'}</p></div></div>
+      ${r.open ? `<div class="warnbox noprint">⚠️ فيه ${r.open} طلب لسه ما خلصش. كمّلهم قبل التسكير، والا ما يتحسبوش.</div>` : ''}
+      <div class="stats">
+        ${card('إجمالي المبيعات', money(r.revenue), 'big')}
+        ${card('كاش', money(r.cash))}${card('دفع إلكتروني', money(r.online))}
+        ${card('طلبات مكتملة', r.done)}${card('ملغية', r.cancelled)}${card('كل الطلبات', r.orders)}
+        ${card('استلام', r.pickup)}${card('توصيل', r.delivery)}${card('رسوم التوصيل', money(r.fees))}
+      </div>
+      <h3>الأصناف المباعة</h3>
+      ${r.top.length ? `<table class="rtable"><tr><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr>${r.top.map(t => `<tr><td>${esc(t.name)}</td><td>${t.qty}</td><td>${money(t.total)}</td></tr>`).join('')}</table>` : '<p class="meta">ما فيش مبيعات في اليوم هذا</p>'}
+    </div>
+    <div class="noprint"><h3>آخر الحسبات المسكّرة</h3>
+      ${hist.length ? `<table class="rtable"><tr><th>اليوم</th><th>المبيعات</th><th>الطلبات</th><th>سكّرها</th></tr>${hist.map(h => `<tr><td><a href="#" data-day="${h.day}">${h.day}</a></td><td>${money(+h.revenue || 0)}</td><td>${h.done || 0}</td><td>${esc(h.closedBy || '')}</td></tr>`).join('')}</table>` : '<p class="meta">ما فيش حسبات مسكّرة لسه</p>'}
+    </div>`;
+  $('#rDay').onchange = e => { reportDay = e.target.value || todayStr(); loadReport(); };
+  $('#rPrint').onclick = () => window.print();
+  $('#rClose').onclick = async () => {
+    if (r.open && !confirm(`فيه ${r.open} طلب لسه مفتوح. تبي تسكّر الحسبة على كل حال؟`)) return;
+    if (!r.open && !confirm(`تسكير حسبة يوم ${r.day}؟ المبيعات ${money(r.revenue)}`)) return;
+    try {
+      await setDoc(doc(db, 'closures', r.day), { ...r, closedAt: serverTimestamp(),
+        closedAtText: new Date().toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }),
+        closedBy: me.email || '' });
+      loadReport();
+    } catch (e) { console.error(e); alert('ما قدرناش نسكّروا الحسبة'); }
+  };
+  $('#reportView').querySelectorAll('[data-day]').forEach(a => a.onclick = e => { e.preventDefault(); reportDay = a.dataset.day; loadReport(); });
+}
+
+// ===== الحسابات: مدير يزيد موظفين ومدراء =====
+async function loadUsers() {
+  const box = $('#usersView');
+  box.innerHTML = '<p class="empty">جاري التحميل...</p>';
+  try {
+    const s = await getDocs(collection(db, 'users'));
+    const users = s.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => (b.owner ? 1 : 0) - (a.owner ? 1 : 0) || String(a.name).localeCompare(b.name));
+    box.innerHTML = `
+      <div class="mtools"><button class="btn small" id="uAdd">+ حساب جديد</button></div>
+      <div class="mcat">${users.map(u => `<div class="mitem" style="cursor:default">
+          <div class="noimg">${u.role === 'admin' ? '👑' : '👤'}</div>
+          <div class="minfo"><b>${esc(u.name || '')}</b><span class="meta" dir="ltr" style="text-align:right">${esc(u.email || '')}</span></div>
+          ${u.owner || u.uid === me.uid ? `<span class="meta">${u.owner ? 'المالك' : 'انت'}</span>` : `
+          <select data-role="${u.uid}" style="width:auto"><option value="staff" ${u.role === 'staff' ? 'selected' : ''}>موظف</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>مدير</option></select>
+          <button class="link bad" data-del="${u.uid}" data-name="${esc(u.name || u.email || '')}">إيقاف</button>`}
+        </div>`).join('')}</div>
+      <p class="meta">👑 المدير: يشوف كل شي (المنيو، الحسبة، الحسابات، الروابط). 👤 الموظف: الطلبات بس.</p>`;
+    $('#uAdd').onclick = userForm;
+    box.querySelectorAll('[data-role]').forEach(sel => sel.onchange = async () => {
+      try { await updateDoc(doc(db, 'users', sel.dataset.role), { role: sel.value }); loadUsers(); } catch { alert('ما قدرناش نغيّروا الصلاحية'); }
+    });
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!confirm(`إيقاف حساب "${b.dataset.name}"؟ ما عادش يقدر يدخل للوحة.`)) return;
+      try { await deleteDoc(doc(db, 'users', b.dataset.del)); loadUsers(); } catch { alert('ما قدرناش نوقفوا الحساب'); }
+    });
+  } catch (e) { console.error(e); box.innerHTML = '<p class="empty">ما قدرناش نجيبوا الحسابات</p>'; }
+}
+
+function userForm() {
+  openModal(`<button class="close" data-close>✕</button>
+    <h2>حساب جديد</h2>
+    <label for="uN">الاسم</label><input id="uN" maxlength="40" placeholder="مثلاً: أحمد الكاشير">
+    <label for="uE">الإيميل (ما يلزمش يكون حقيقي)</label><input id="uE" type="email" dir="ltr" placeholder="ahmed@qaveo.ly">
+    <label for="uP">كلمة السر (6 حروف ولا أكثر)</label><input id="uP" type="text" dir="ltr" autocomplete="new-password">
+    <label for="uR">الصلاحية</label>
+    <select id="uR"><option value="staff">👤 موظف — الطلبات بس</option><option value="admin">👑 مدير — كل شي</option></select>
+    <button class="btn" id="uSave">إنشاء الحساب</button><div class="err" id="uErr"></div>`);
+  $('#uSave').onclick = async () => {
+    const name = $('#uN').value.trim(), email = $('#uE').value.trim().toLowerCase(), pass = $('#uP').value, r = $('#uR').value;
+    if (!name) { $('#uErr').textContent = 'اكتب الاسم'; return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('#uErr').textContent = 'الإيميل مش صحيح'; return; }
+    if (pass.length < 6) { $('#uErr').textContent = 'كلمة السر لازم 6 حروف ولا أكثر'; return; }
+    const btn = $('#uSave'); btn.disabled = true; $('#uErr').textContent = '';
+    // نسوّوا الحساب في نسخة ثانية من Firebase، باش المدير ما يخرجش من حسابه
+    const sec = initializeApp(app.options, 'add-' + Date.now());
+    try {
+      const secAuth = getAuth(sec);
+      const cred = await createUserWithEmailAndPassword(secAuth, email, pass);
+      await setDoc(doc(db, 'users', cred.user.uid), { name, email, role: r, createdBy: me.email || '', createdAt: serverTimestamp() });
+      await signOut(secAuth);
+      closeModal(); loadUsers();
+      alert(`تم إنشاء الحساب ✓\nالإيميل: ${email}\nكلمة السر: اللي كتبتها، سلّمها للموظف.`);
+    } catch (e) {
+      console.error(e);
+      $('#uErr').textContent = /email-already-in-use/.test(e.code || '') ? 'الإيميل هذا مستعمل قبل' : /weak-password/.test(e.code || '') ? 'كلمة السر ضعيفة' : 'ما قدرناش نسوّوا الحساب';
+      btn.disabled = false;
+    } finally { try { await deleteApp(sec); } catch {} }
+  };
 }
 
 // منيو كاڤيوو الحقيقي — مكتوب في الكود، والزر يرجّعه لو انمسح

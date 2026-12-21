@@ -168,3 +168,30 @@ footer.sig{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 11
 .chips{background:rgba(243,241,234,.94);backdrop-filter:blur(6px)}
 .track{border-top:4px solid var(--brand)}
 @media (prefers-reduced-motion: reduce){#openCart.bump{animation:none}}
+
+/* ===== الحسبة والحسابات ===== */
+#reportView,#usersView{padding:16px 0 60px;max-width:900px;margin:0 auto}
+.rtools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.rtools label{margin:0;display:flex;gap:8px;align-items:center}
+.rtools input{width:auto}
+.report{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:18px}
+.rhead{display:flex;gap:14px;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:12px;margin-bottom:12px}
+.rhead img{height:56px}
+.rhead h2{margin:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--bg);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column}
+.stat span{font-size:13px;color:var(--muted)}
+.stat b{font-size:20px;color:var(--ink)}
+.stat.big{grid-column:1/-1;background:var(--brand);color:#fff}
+.stat.big span{color:#dfe5d6}.stat.big b{color:#fff;font-size:28px}
+.rtable{width:100%;border-collapse:collapse;font-size:14px;background:var(--card)}
+.rtable th,.rtable td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:start}
+.rtable th{color:var(--muted);font-weight:600}
+.rtable a{color:var(--brand);font-weight:700}
+.warnbox{background:#fff6e5;border:1px solid #f0d49b;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-weight:600}
+.rolebadge{background:rgba(255,255,255,.12);cursor:default}
+@media print{
+  .staff header.top,.noprint,#modal{display:none!important}
+  body{background:#fff}
+  .report{border:0;padding:0}
+}
