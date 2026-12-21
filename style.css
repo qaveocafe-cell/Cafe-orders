@@ -311,3 +311,18 @@ a.bad,.link.bad{color:var(--bad,#b3261e)}
 .dangerzone{margin-top:28px;border:1px solid #f0c4c0;background:#fff7f6;border-radius:14px;padding:12px 14px}
 .dangerzone h3{margin-top:0;color:var(--bad,#b3261e)}
 .btn.danger{background:var(--bad,#b3261e);color:#fff}
+/* انت وحظك */
+#promoView{padding:16px 0 60px;max-width:1000px;margin:0 auto}
+.promohead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.promohead h2{margin:0}
+.toggle{display:flex;align-items:center;gap:10px;cursor:pointer;margin:0}
+.toggle input{display:none}
+.toggle span{width:54px;height:30px;border-radius:99px;background:#c9c4b8;position:relative;transition:.2s;flex:none}
+.toggle span::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.toggle input:checked+span{background:var(--brand)}
+.toggle input:checked+span::after{inset-inline-start:27px}
+.row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.prow{display:grid;grid-template-columns:1fr 80px auto;gap:8px;align-items:center;margin-bottom:8px}
+.prizebadge{background:#fff6e5;border:1px solid #f0d49b;border-radius:10px;padding:6px 10px;font-weight:700;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.prizebadge small{color:var(--muted)}
+.prizebadge .link{margin-inline-start:auto}

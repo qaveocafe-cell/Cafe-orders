@@ -22,6 +22,35 @@ service cloud.firestore {
     match /workers/{id}    { allow read, write: if admin(); }
     match /loginTiles/{uid} { allow read: if true; allow write: if admin(); }
 
+    // ===== انت وحظك =====
+    function wheel() { return get(/databases/$(database)/documents/promo/wheel).data; }
+    match /promo/{id} {
+      allow read: if true;
+      allow write: if admin();
+      // عدّاد الرابحين اليومي: يزيد بواحد بس، وما يتعدّاش الحد
+      allow create: if id.matches('day-.*') && request.resource.data.keys().hasOnly(['wins'])
+        && request.resource.data.wins == 1 && wheel().dailyMax >= 1;
+      allow update: if id.matches('day-.*') && request.resource.data.keys().hasOnly(['wins'])
+        && request.resource.data.wins == resource.data.wins + 1 && request.resource.data.wins <= wheel().dailyMax;
+    }
+    match /spins/{phone} {
+      allow get: if true;
+      allow list: if staff();
+      allow update: if staff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['redeemed','redeemedAt','redeemedBy','orderNum']);
+      allow delete: if admin();
+      allow create: if wheel().enabled == true
+        && phone.matches('^0?9[0-9]{8}$') && request.resource.data.phone == phone
+        && request.resource.data.keys().hasOnly(['name','phone','win','prize','code','day','createdAt','redeemed','validDays'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+        && request.resource.data.redeemed == false && request.resource.data.createdAt == request.time
+        && request.resource.data.code is string && request.resource.data.code.size() <= 12
+        && ((request.resource.data.win == false && request.resource.data.prize == '')
+          || (request.resource.data.win == true && request.resource.data.prize in wheel().prizeNames
+              && getAfter(/databases/$(database)/documents/promo/$('day-' + request.resource.data.day)).data.wins
+                 == (exists(/databases/$(database)/documents/promo/$('day-' + request.resource.data.day))
+                     ? get(/databases/$(database)/documents/promo/$('day-' + request.resource.data.day)).data.wins + 1 : 1)));
+    }
+
     match /meta/counter {
       allow read: if true;
       allow create, delete: if admin();

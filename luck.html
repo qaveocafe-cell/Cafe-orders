@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>كاڤيوو Qaveo — انت وحظك</title>
+<meta name="theme-color" content="#3e4a37">
+<link rel="icon" href="logo.svg">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--g:#4a5842;--g2:#3e4a37;--g3:#2f3a2a;--gold:#c9a96a;--cream:#f6f1e7}
+*{box-sizing:border-box;margin:0}
+body{font-family:Cairo,system-ui,sans-serif;color:#fff;min-height:100vh;background:var(--g3);
+  background-image:radial-gradient(1000px 520px at 50% -10%,#5d6e54,transparent 60%),radial-gradient(800px 500px at 110% 110%,rgba(201,169,106,.2),transparent 60%);background-attachment:fixed}
+.page{max-width:460px;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) 18px 40px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.logo{height:64px}
+h1{font-size:30px;font-weight:800;margin-top:10px;color:var(--gold)}
+.sub{color:#dfe5d6;font-size:15px;margin-top:4px}
+.wheelbox{position:relative;width:min(86vw,360px);aspect-ratio:1;margin:22px auto 8px}
+canvas{width:100%;height:100%;display:block;border-radius:50%;box-shadow:0 0 0 6px var(--gold),0 0 0 12px rgba(201,169,106,.2),0 20px 50px rgba(0,0,0,.45);transition:transform 5.2s cubic-bezier(.12,.75,.1,1)}
+.pin{position:absolute;top:-14px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:30px solid #fff;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4));z-index:2}
+.hub{position:absolute;inset:0;margin:auto;width:74px;height:74px;border-radius:50%;background:var(--g3);box-shadow:0 0 0 4px var(--gold);display:grid;place-items:center}
+.hub img{width:48px}
+.card{width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:16px;margin-top:14px;text-align:start}
+label{display:block;font-size:14px;color:#dfe5d6;margin:8px 0 4px}
+input{width:100%;font:inherit;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.2);color:#fff}
+input::placeholder{color:#aab3a2}
+.btn{display:block;width:100%;margin-top:14px;border:0;border-radius:14px;padding:15px;font:inherit;font-size:19px;font-weight:800;cursor:pointer;color:var(--g3);
+  background:linear-gradient(135deg,#e2c995,var(--gold) 55%,#b08d4f);box-shadow:0 10px 24px rgba(0,0,0,.3)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.ghost{background:rgba(255,255,255,.1);color:#fff;box-shadow:none;font-size:16px}
+.err{color:#ffb4a8;font-weight:700;min-height:22px;margin-top:8px}
+.result{display:none;width:100%;margin-top:14px;border-radius:20px;padding:20px;background:var(--cream);color:#2a2a2a;animation:pop .5s cubic-bezier(.2,1.4,.4,1)}
+.result.show{display:block}
+.result .big{font-size:44px}
+.result h2{color:var(--g);font-size:24px;margin:4px 0}
+.result .prize{display:inline-block;background:var(--g);color:#fff;border-radius:12px;padding:6px 14px;font-weight:800;font-size:20px;margin:6px 0}
+.result p{color:#555;font-size:14px;line-height:1.7}
+.result .code{font-family:ui-monospace,monospace;font-size:20px;letter-spacing:3px;color:var(--g3);font-weight:800;direction:ltr}
+.closed{margin-top:30px;background:rgba(255,255,255,.08);border-radius:18px;padding:22px;color:#e6eadf;line-height:1.8}
+.rules{font-size:12px;color:#aeb8a5;margin-top:16px;line-height:1.7}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:9}
+@keyframes pop{from{transform:scale(.8);opacity:0}}
+@media (prefers-reduced-motion:reduce){canvas{transition-duration:.01s}.result{animation:none}}
+</style>
+</head>
+<body>
+<canvas class="confetti" id="fx"></canvas>
+<main class="page">
+  <img class="logo" src="logo-white.svg" alt="كاڤيوو Qaveo">
+  <h1>انت وحظك 🎁</h1>
+  <p class="sub" id="sub">لف العجلة، ويمكن تربح من عندنا</p>
+  <div id="game" hidden>
+    <div class="wheelbox"><div class="pin"></div><canvas id="wheel" width="720" height="720"></canvas><div class="hub"><img src="logo-white.svg" alt=""></div></div>
+    <div class="card" id="form">
+      <label for="n">اسمك</label><input id="n" maxlength="40" autocomplete="name" placeholder="مثلاً: أحمد">
+      <label for="p">رقم تلفونك</label><input id="p" type="tel" inputmode="tel" dir="ltr" maxlength="14" autocomplete="tel" placeholder="09XXXXXXXX">
+      <button class="btn" id="spin">🎡 لف العجلة</button>
+      <div class="err" id="err"></div>
+    </div>
+    <div class="result" id="res"></div>
+    <p class="rules" id="rules"></p>
+  </div>
+  <div class="closed" id="off" hidden>العرض مش شغّال توا.<br>تابعنا، العروض الجاية قريب 🤍<br><br><a class="btn ghost" href="links.html" style="text-decoration:none">صفحة كاڤيوو</a></div>
+  <p class="sub" id="loading">جاري التحميل...</p>
+</main>
+<script type="module">
+import { db, doc, getDoc, writeBatch, serverTimestamp, increment } from './fb.js?v=3';
+const $ = s => document.querySelector(s);
+const dayStr = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
+const norm = p => { p = String(p).replace(/[^0-9+]/g, ''); if (p.startsWith('+218')) p = '0' + p.slice(4); if (p.startsWith('218')) p = '0' + p.slice(3); return p; };
+let W = null, segs = [], rot = 0;
+
+async function boot() {
+  try { const d = await getDoc(doc(db, 'promo', 'wheel')); W = d.exists() ? d.data() : null; } catch { W = null; }
+  $('#loading').hidden = true;
+  if (!W || !W.enabled || !(W.prizes || []).length) { $('#off').hidden = false; return; }
+  $('#game').hidden = false;
+  if (W.title) $('#sub').textContent = W.title;
+  $('#rules').textContent = `محاولة وحدة لكل رقم تلفون. الجايزة صالحة ${W.validDays || 7} أيام من يوم الربح، وتستلمها مع طلبك (من المنيو أونلاين ولا في الكافي) بنفس الرقم.`;
+  // شرائح العجلة: الجوايز متداخلة مع "حظ أوفر"
+  W.prizes.forEach(p => { segs.push({ t: p.name, win: true }); segs.push({ t: 'حظ أوفر', win: false }); });
+  drawWheel();
+  const saved = localStorage.getItem('qaveoSpin'); if (saved) try { showResult(JSON.parse(saved), true); } catch {}
+}
+
+function drawWheel() {
+  const c = $('#wheel'), x = c.getContext('2d'), n = segs.length, R = 360, a = 2 * Math.PI / n;
+  x.clearRect(0, 0, 720, 720);
+  segs.forEach((s, i) => {
+    x.beginPath(); x.moveTo(R, R); x.arc(R, R, R, -Math.PI / 2 + i * a, -Math.PI / 2 + (i + 1) * a); x.closePath();
+    x.fillStyle = s.win ? (i % 4 === 0 ? '#c9a96a' : '#e2c995') : (i % 4 === 1 ? '#4a5842' : '#3a4634'); x.fill();
+    x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 3; x.stroke();
+    x.save(); x.translate(R, R); x.rotate(-Math.PI / 2 + (i + .5) * a); x.textAlign = 'right';
+    x.fillStyle = s.win ? '#2f3a2a' : '#f6f1e7'; x.font = `800 ${n > 10 ? 26 : 32}px Cairo, sans-serif`;
+    const t = s.t.length > 14 ? s.t.slice(0, 13) + '…' : s.t; x.fillText(t, R - 34, 11); x.restore();
+  });
+}
+
+function pickPrize() {
+  const tot = W.prizes.reduce((t, p) => t + (+p.weight || 1), 0); let r = Math.random() * tot;
+  for (const p of W.prizes) { r -= (+p.weight || 1); if (r <= 0) return p.name; } return W.prizes[0].name;
+}
+
+$('#spin') && ($('#spin').onclick = async () => {
+  const name = $('#n').value.trim(), phone = norm($('#p').value);
+  $('#err').textContent = '';
+  if (!name) { $('#err').textContent = 'اكتب اسمك'; return; }
+  if (!/^0?9[0-9]{8}$/.test(phone)) { $('#err').textContent = 'اكتب رقم تلفون ليبي صحيح'; return; }
+  $('#spin').disabled = true;
+  try {
+    const prev = await getDoc(doc(db, 'spins', phone));
+    if (prev.exists()) { showResult(prev.data(), true); $('#err').textContent = 'الرقم هذا لف العجلة قبل 🙂'; return; }
+    const day = dayStr(), st = await getDoc(doc(db, 'promo', 'day-' + day));
+    const winsToday = st.exists() ? +st.data().wins || 0 : 0;
+    let win = Math.random() * 100 < (+W.winRate || 0) && winsToday < (+W.dailyMax || 0);
+    const prize = win ? pickPrize() : '';
+    const code = (phone.slice(-3) + Math.random().toString(36).slice(2, 5)).toUpperCase();
+    // نلفّوا العجلة لشريحة مناسبة
+    const idxs = segs.map((s, i) => i).filter(i => win ? segs[i].t === prize : !segs[i].win);
+    const target = idxs[Math.floor(Math.random() * idxs.length)], a = 360 / segs.length;
+    const stop = 360 - (target + .5) * a + (Math.random() - .5) * a * .6;
+    rot += 360 * 6 + ((stop - rot) % 360 + 360) % 360;
+    $('#wheel').style.transform = `rotate(${rot}deg)`;
+    const data = { name, phone, win, prize, code, day, createdAt: serverTimestamp(), redeemed: false, validDays: +W.validDays || 7 };
+    const b = writeBatch(db);
+    b.set(doc(db, 'spins', phone), data);
+    if (win) b.set(doc(db, 'promo', 'day-' + day), { wins: increment(1) }, { merge: true });
+    await b.commit();
+    setTimeout(() => { const r = { ...data, createdAt: Date.now() }; localStorage.setItem('qaveoSpin', JSON.stringify(r)); showResult(r); }, 5300);
+  } catch (e) {
+    console.error(e); $('#spin').disabled = false;
+    $('#err').textContent = /permission/.test(e.code || '') ? 'العرض مش متاح توا، ولا الرقم لف قبل' : 'صار خطأ، تأكد من النت وعاود';
+  }
+});
+
+function showResult(r, again) {
+  $('#form').style.display = 'none';
+  const exp = new Date((r.createdAt?.toMillis ? r.createdAt.toMillis() : r.createdAt || Date.now()) + (r.validDays || 7) * 864e5)
+    .toLocaleDateString('ar-LY', { day: 'numeric', month: 'long', timeZone: 'Africa/Tripoli' });
+  $('#res').innerHTML = r.win
+    ? `<div class="big">🎉</div><h2>مبروك يا ${esc(r.name)}!</h2><div class="prize">${esc(r.prize)}</div>
+       <p>${r.redeemed ? 'استلمت الجايزة هذي ✓' : `استلمها مع طلبك الجاي بنفس الرقم <b dir="ltr">${esc(r.phone)}</b> لين <b>${exp}</b>.`}</p>
+       <p>كود الجايزة: <span class="code">${esc(r.code)}</span></p>
+       <a class="btn" href="./" style="text-decoration:none">☕ اطلب توا</a>`
+    : `<div class="big">🤍</div><h2>المرة هذي ما صابتش</h2><p>شكراً إنك جربت يا ${esc(r.name)}! تابعنا، العروض الجاية فيها فرص أكثر.</p>
+       <a class="btn" href="./" style="text-decoration:none">شوف المنيو</a><a class="btn ghost" href="links.html" style="text-decoration:none">حساباتنا</a>`;
+  $('#res').classList.add('show');
+  if (r.win && !again) confetti();
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = $('#fx'), x = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight;
+  const P = Array.from({ length: 140 }, () => ({ x: Math.random() * c.width, y: -20 - Math.random() * c.height * .5, r: 4 + Math.random() * 5, v: 2 + Math.random() * 4, s: Math.random() * 6, c: ['#c9a96a', '#e2c995', '#ffffff', '#7bd389'][Math.floor(Math.random() * 4)] }));
+  let t = 0; (function f() { x.clearRect(0, 0, c.width, c.height); P.forEach(p => { p.y += p.v; p.x += Math.sin((t + p.s) / 10) * 1.5; x.fillStyle = p.c; x.fillRect(p.x, p.y, p.r, p.r * 1.6); }); if (++t < 220) requestAnimationFrame(f); else x.clearRect(0, 0, c.width, c.height); })();
+}
+boot();
+</script>
+</body>
+</html>
