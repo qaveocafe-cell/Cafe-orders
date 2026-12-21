@@ -248,7 +248,7 @@ $('#grid').onclick = async e => {
   catch (err) { alert('ما قدرناش نحدّثوا الطلب'); b.disabled = false; }
 };
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-  tab = b.dataset.tab; try { b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch {}
+  tab = b.dataset.tab; try { const t = b.parentElement, br = b.getBoundingClientRect(), tr = t.getBoundingClientRect(); t.scrollBy({ left: (br.left + br.width / 2) - (tr.left + tr.width / 2), behavior: 'smooth' }); } catch {}
   document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
   $('#grid').classList.toggle('hidden', !['active', 'closed'].includes(tab));
   $('#menuAdmin').classList.toggle('hidden', tab !== 'menu');
