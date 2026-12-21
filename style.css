@@ -229,3 +229,47 @@ footer.sig{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 11
 .pline .qty button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:18px;cursor:pointer}
 .ptotal{display:flex;justify-content:space-between;font-size:18px;padding:6px 0}.ptotal b{color:var(--brand)}
 @media(max-width:760px){.pos{grid-template-columns:1fr}.poscart{position:static}}
+
+/* ===== تجاوب الشاشات (تلفون / تابلت / كمبيوتر) ===== */
+html{-webkit-text-size-adjust:100%}
+img{max-width:100%}
+.staff .wrap{max-width:1280px;padding-inline:clamp(10px,2.5vw,24px)}
+.staff header.top{padding:10px 0 8px}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.hmeta{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0}
+.hmeta .live{margin:0;white-space:nowrap}
+.rolebadge{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.staff .tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-top:8px;padding-bottom:2px;scroll-snap-type:x proximity}
+.staff .tools::-webkit-scrollbar{display:none}
+.staff .tools .pill{flex:none;white-space:nowrap;scroll-snap-align:start}
+.staff .brandmini img{height:clamp(30px,5vw,42px)}
+.staff .brandmini h1{font-size:clamp(17px,3.2vw,22px);white-space:nowrap}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
+#reportView,#usersView{max-width:1000px}
+#menuAdmin{max-width:900px;margin:0 auto}
+.stats{grid-template-columns:repeat(auto-fill,minmax(min(46%,150px),1fr))}
+.rtable{display:block;overflow-x:auto;white-space:nowrap}
+@media (min-width:720px){.rtable{display:table;white-space:normal}}
+#modal .panel{width:min(560px,100%);max-height:92vh;overflow-y:auto}
+.pos{grid-template-columns:minmax(0,1fr) clamp(280px,30vw,380px)}
+.posgrid{grid-template-columns:repeat(auto-fill,minmax(min(46%,130px),1fr))}
+/* صفحة الزبون: عمودين على التابلت والكمبيوتر */
+@media (min-width:900px){
+  body:not(.staff) .wrap{max-width:1040px}
+  body:not(.staff) .items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  body:not(.staff) .items .empty{grid-column:1/-1}
+}
+@media (min-width:1400px){body:not(.staff) .items{grid-template-columns:repeat(3,minmax(0,1fr))}body:not(.staff) .wrap{max-width:1300px}}
+/* تلفونات صغيرة */
+@media (max-width:480px){
+  .pill{padding:6px 11px;font-size:14px}
+  .hmeta .live{display:none}
+  .rolebadge{max-width:34vw;font-size:13px}
+  .rtools{gap:6px}.rtools .btn.small{padding:7px 10px}
+  .stat b{font-size:17px}.stat.big b{font-size:24px}
+  .poscart{padding:12px}
+  .tiles{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+  .tile .av{width:50px;height:50px;font-size:22px}
+}
+/* تابلت بالعرض: الطلبات والكاشير يستغلوا الشاشة */
+@media (min-width:1024px){.pos{grid-template-columns:minmax(0,1fr) 380px}.posgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}

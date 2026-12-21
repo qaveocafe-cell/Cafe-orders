@@ -6,7 +6,7 @@
 <title>لوحة الطلبات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <meta name="theme-color" content="#4a5842">
 <link rel="icon" href="logo.svg">
 </head>
@@ -37,8 +37,11 @@
 
 <div id="board" class="hidden">
   <header class="top"><div class="wrap">
-    <div class="brandmini"><img src="logo-white.svg" alt="كاڤيوو"><h1>الطلبات</h1></div>
-    <div class="tools">
+    <div class="hrow">
+      <div class="brandmini"><img src="logo-white.svg" alt="كاڤيوو"><h1>الطلبات</h1></div>
+      <div class="hmeta"><span class="live" id="live">...</span><span class="pill rolebadge" id="roleBadge"></span><button class="pill" id="logout">خروج</button></div>
+    </div>
+    <nav class="tools">
       <button class="pill on" data-tab="active">الشغّالة <span id="cActive"></span></button>
       <button class="pill" data-tab="closed">المنتهية</button>
       <button class="pill" data-tab="pos">🧾 طلب داخل الكافي</button>
@@ -48,10 +51,7 @@
       <button class="pill" id="alerts">🔔 فعّل التنبيه</button>
       <a class="pill adminOnly" href="qr.html" style="text-decoration:none">كود QR</a>
       <button class="pill hidden adminOnly" id="appSettings" onclick="CafeApp.settings()">⚙️ الرابط</button>
-      <span class="pill rolebadge" id="roleBadge"></span>
-      <button class="pill" id="logout">خروج</button>
-      <span class="live" id="live">...</span>
-    </div>
+    </nav>
   </div></header>
   <div class="wrap"><div id="appStatus" class="hidden"></div><div class="grid" id="grid"></div><div id="menuAdmin" class="hidden"></div>
     <div id="posView" class="hidden"></div><div id="reportView" class="hidden"></div><div id="usersView" class="hidden"></div></div>
@@ -248,7 +248,7 @@ $('#grid').onclick = async e => {
   catch (err) { alert('ما قدرناش نحدّثوا الطلب'); b.disabled = false; }
 };
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-  tab = b.dataset.tab;
+  tab = b.dataset.tab; try { b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch {}
   document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
   $('#grid').classList.toggle('hidden', !['active', 'closed'].includes(tab));
   $('#menuAdmin').classList.toggle('hidden', tab !== 'menu');
