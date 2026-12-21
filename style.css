@@ -273,3 +273,6 @@ img{max-width:100%}
 }
 /* تابلت بالعرض: الطلبات والكاشير يستغلوا الشاشة */
 @media (min-width:1024px){.pos{grid-template-columns:minmax(0,1fr) 380px}.posgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+.hrow .brandmini{min-width:0;flex:0 1 auto}.hrow .brandmini h1{overflow:hidden;text-overflow:ellipsis}
+.hrow .brandmini img{flex:none}
+@media (max-width:640px){.hmeta .live{display:none}}
