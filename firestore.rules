@@ -35,14 +35,16 @@ service cloud.firestore {
         && ((request.resource.data.wins == resource.data.wins + 1 && request.resource.data.sinceWin == 0 && request.resource.data.wins <= wheel().dailyMax)
           || (request.resource.data.wins == resource.data.wins && request.resource.data.sinceWin == resource.data.get('sinceWin', 0) + 1));
     }
-    match /spins/{phone} {
+    match /spins/{sid} {
       allow get: if true;
       allow list: if staff();
       allow update: if staff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['redeemed','redeemedAt','redeemedBy','orderNum']);
       allow delete: if admin();
       allow create: if wheel().enabled == true
-        && phone.matches('^0?9[0-9]{8}$') && request.resource.data.phone == phone
-        && request.resource.data.keys().hasOnly(['name','phone','win','prize','code','day','createdAt','redeemed','validDays'])
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^0?9[0-9]{8}$')
+        && request.resource.data.round == wheel().get('round', 1)
+        && sid == request.resource.data.phone + '_' + string(wheel().get('round', 1))
+        && request.resource.data.keys().hasOnly(['name','phone','win','prize','code','day','round','createdAt','redeemed','validDays'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
         && request.resource.data.redeemed == false && request.resource.data.createdAt == request.time
         && request.resource.data.code is string && request.resource.data.code.size() <= 12

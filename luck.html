@@ -77,11 +77,11 @@ async function boot() {
   if (!W || !W.enabled || !(W.prizes || []).length) { $('#off').hidden = false; return; }
   $('#game').hidden = false;
   if (W.title) $('#sub').textContent = W.title;
-  $('#rules').textContent = `محاولة وحدة لكل رقم تلفون. الجايزة صالحة ${W.validDays || 7} أيام من يوم الربح، وتستلمها مع طلبك (من المنيو أونلاين ولا في الكافي) بنفس الرقم.`;
+  $('#rules').textContent = `محاولة وحدة لكل رقم تلفون في كل دورة. الجايزة صالحة ${W.validDays || 7} أيام من يوم الربح، وتستلمها مع طلبك (من المنيو أونلاين ولا في الكافي) بنفس الرقم.`;
   // شرائح العجلة: الجوايز متداخلة مع "حظ أوفر"
   W.prizes.forEach(p => { segs.push({ t: p.name, win: true }); segs.push({ t: 'حظ أوفر', win: false }); });
   drawWheel();
-  const saved = localStorage.getItem('qaveoSpin'); if (saved) try { showResult(JSON.parse(saved), true); } catch {}
+  const saved = localStorage.getItem('qaveoSpin'); if (saved) try { const r = JSON.parse(saved); if ((r.round || 1) === (W.round || 1)) showResult(r, true); } catch {}
 }
 
 function drawWheel() {
@@ -109,8 +109,9 @@ $('#spin') && ($('#spin').onclick = async () => {
   if (!/^0?9[0-9]{8}$/.test(phone)) { $('#err').textContent = 'اكتب رقم تلفون ليبي صحيح'; return; }
   $('#spin').disabled = true;
   try {
-    const prev = await getDoc(doc(db, 'spins', phone));
-    if (prev.exists()) { showResult(prev.data(), true); $('#err').textContent = 'الرقم هذا لف العجلة قبل 🙂'; return; }
+    const round = +W.round || 1, sid = phone + '_' + round;
+    const prev = await getDoc(doc(db, 'spins', sid));
+    if (prev.exists()) { showResult(prev.data(), true); $('#err').textContent = 'الرقم هذا لف العجلة في الدورة هذي 🙂 استنى الدورة الجاية'; return; }
     const day = dayStr(), st = await getDoc(doc(db, 'promo', 'day-' + day));
     const S = st.exists() ? st.data() : {}, winsToday = +S.wins || 0, since = +S.sinceWin || 0, G = +W.guaranteeEvery || 0;
     const forced = G > 0 && since + 1 >= G;   // ضمان: بعد كم لفّة خسرانة، اللي بعدها يربح
@@ -123,9 +124,9 @@ $('#spin') && ($('#spin').onclick = async () => {
     const stop = 360 - (target + .5) * a + (Math.random() - .5) * a * .6;
     rot += 360 * 6 + ((stop - rot) % 360 + 360) % 360;
     $('#wheel').style.transform = `rotate(${rot}deg)`;
-    const data = { name, phone, win, prize, code, day, createdAt: serverTimestamp(), redeemed: false, validDays: +W.validDays || 7 };
+    const data = { name, phone, win, prize, code, day, round, createdAt: serverTimestamp(), redeemed: false, validDays: +W.validDays || 7 };
     const b = writeBatch(db);
-    b.set(doc(db, 'spins', phone), data);
+    b.set(doc(db, 'spins', sid), data);
     b.set(doc(db, 'promo', 'day-' + day), win ? { wins: increment(1), sinceWin: 0 } : { wins: increment(0), sinceWin: increment(1) }, { merge: true });
     await b.commit();
     setTimeout(() => { const r = { ...data, createdAt: Date.now() }; localStorage.setItem('qaveoSpin', JSON.stringify(r)); showResult(r); }, 5300);

@@ -667,12 +667,13 @@ async function loadPromo() {
     const W = cfg.exists() ? cfg.data() : { enabled: false, title: 'لف العجلة، ويمكن تربح من عندنا', winRate: 20, dailyMax: 10, validDays: 7, guaranteeEvery: 4, prizes: [{ name: 'قهوة مجانية', weight: 3 }, { name: 'صنف حلو مجاني', weight: 1 }] };
     const spins = sp.docs.map(d => ({ id: d.id, ...d.data() }));
     const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
-    const wins = spins.filter(x => x.win), todayN = spins.filter(x => x.day === today).length, todayW = wins.filter(x => x.day === today).length;
+    const curR = +W.round || 1, wins = spins.filter(x => x.win), roundN = spins.filter(x => (x.round || 1) === curR).length, todayN = spins.filter(x => x.day === today).length, todayW = wins.filter(x => x.day === today).length;
     const link = location.href.replace(/(staff|admin)\.html.*$/, '') + 'luck.html';
     box.innerHTML = `
-      <div class="promohead"><div><h2>🎁 انت وحظك</h2><p class="meta">الزبون يمسح الكود، يكتب اسمه ورقمه، ويلف العجلة. محاولة وحدة لكل رقم.</p></div>
-        <label class="toggle"><input type="checkbox" id="wOn" ${W.enabled ? 'checked' : ''}><span></span><b id="wOnTxt">${W.enabled ? 'شغّال' : 'مطفي'}</b></label></div>
-      <div class="stats">${[['لفّات اليوم', todayN], ['رابحين اليوم', todayW + ' / ' + (W.dailyMax || 0)], ['كل الرابحين', wins.length], ['تسلّمت', wins.filter(x => x.redeemed).length]].map(([t, v]) => `<div class="stat"><span>${t}</span><b>${v}</b></div>`).join('')}</div>
+      <div class="promohead"><div><h2>🎁 انت وحظك</h2><p class="meta">الزبون يمسح الكود، يكتب اسمه ورقمه، ويلف العجلة. محاولة وحدة لكل رقم في كل دورة، ومن "دورة جديدة" ترجع الأرقام تلف من جديد.</p></div>
+        <div class="row3" style="align-items:center"><label class="toggle"><input type="checkbox" id="wOn" ${W.enabled ? 'checked' : ''}><span></span><b id="wOnTxt">${W.enabled ? 'شغّال' : 'مطفي'}</b></label>
+        <button class="btn small light" id="wRound" title="كل الأرقام تقدر تلف من جديد">🔄 دورة جديدة (الدورة ${+W.round || 1})</button></div></div>
+      <div class="stats">${[['لفّات اليوم', todayN], ['لفّات الدورة', roundN], ['رابحين اليوم', todayW + ' / ' + (W.dailyMax || 0)], ['كل الرابحين', wins.length], ['تسلّمت', wins.filter(x => x.redeemed).length]].map(([t, v]) => `<div class="stat"><span>${t}</span><b>${v}</b></div>`).join('')}</div>
       <div class="mcat">
         <label>الجملة اللي تطلع للزبون<input id="wT" maxlength="80" value="${esc(W.title || '')}"></label>
         <div class="row3">
@@ -696,6 +697,10 @@ async function loadPromo() {
     $('#wOn').onchange = async e => {
       try { await setDoc(doc(db, 'promo', 'wheel'), { enabled: e.target.checked }, { merge: true }); $('#wOnTxt').textContent = e.target.checked ? 'شغّال' : 'مطفي'; }
       catch (er) { e.target.checked = !e.target.checked; alert('ما تحفظش: ' + (er.code || '')); }
+    };
+    $('#wRound').onclick = async () => {
+      if (!confirm('تبدأ دورة جديدة؟ كل أرقام التلفونات (حتى اللي لفّت قبل) تقدر تلف العجلة مرة ثانية. الجوايز القديمة اللي ما تسلّمتش تقعد صالحة.')) return;
+      try { await setDoc(doc(db, 'promo', 'wheel'), { round: (+W.round || 1) + 1 }, { merge: true }); loadPromo(); } catch (er) { alert('ما تحفظش: ' + (er.code || '')); }
     };
     $('#wAdd').onclick = () => $('#wP').insertAdjacentHTML('beforeend', prizeRow({ name: '', weight: 1 }));
     $('#wP').onclick = e => { const d = e.target.closest('[data-rm]'); if (d) d.closest('.prow').remove(); };
