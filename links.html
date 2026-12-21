@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>كاڤيوو Qaveo — روابطنا</title>
+<meta name="description" content="كاڤيوو Qaveo — المنيو والطلب أونلاين، واتساب، انستغرام، تيك توك، سناب شات، والموقع.">
+<meta name="theme-color" content="#3e4a37">
+<link rel="icon" href="logo.svg">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Playfair+Display:ital,wght@1,500&display=swap" rel="stylesheet">
+<script src="qrcode.min.js"></script>
+<style>
+:root{--g:#4a5842;--g2:#3e4a37;--g3:#2f3a2a;--gold:#c9a96a;--cream:#f6f1e7;--ink:#2a2a2a}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:Cairo,system-ui,sans-serif;background:var(--g3);color:#fff;min-height:100vh;
+  background-image:radial-gradient(1200px 600px at 50% -10%,#5d6e54 0%,transparent 60%),radial-gradient(900px 500px at 110% 110%,rgba(201,169,106,.18),transparent 60%);
+  background-attachment:fixed}
+.page{max-width:480px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 18px 40px;display:flex;flex-direction:column;align-items:center}
+.logo{width:150px;height:150px;border-radius:50%;background:var(--g);display:grid;place-items:center;
+  box-shadow:0 0 0 3px var(--gold),0 0 0 9px rgba(201,169,106,.18),0 18px 40px rgba(0,0,0,.35);animation:pop .7s cubic-bezier(.2,1.4,.4,1) both}
+.logo img{width:96px}
+h1{font-size:26px;font-weight:800;margin-top:18px;letter-spacing:.3px}
+.tag{font-family:"Playfair Display",serif;font-style:italic;color:var(--gold);font-size:17px;margin-top:2px}
+.sub{color:#d9dfd2;font-size:14px;margin-top:8px;text-align:center}
+.open{display:inline-flex;align-items:center;gap:6px;margin-top:12px;font-size:13px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 12px;color:#e6eadf}
+.open[hidden]{display:none}
+.open i{width:8px;height:8px;border-radius:50%;background:#7bd389;box-shadow:0 0 0 3px rgba(123,211,137,.25)}
+
+.cta{width:100%;margin-top:26px;display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:20px;text-decoration:none;color:var(--g3);
+  background:linear-gradient(135deg,#e2c995,var(--gold) 55%,#b08d4f);box-shadow:0 12px 28px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.5);
+  animation:rise .6s .15s both;transition:transform .15s}
+.cta:active{transform:scale(.98)}
+.cta .ic{width:48px;height:48px;border-radius:14px;background:var(--g3);color:var(--gold);display:grid;place-items:center;flex:none}
+.cta b{display:block;font-size:19px;font-weight:800}
+.cta span{font-size:13px;opacity:.85}
+.cta .arr{margin-inline-start:auto;font-size:22px;font-weight:800}
+
+.sec{width:100%;display:flex;align-items:center;gap:12px;margin-top:28px;font-size:18px;font-weight:800;color:var(--gold)}
+.sec::before,.sec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(201,169,106,.6),transparent)}
+.links{width:100%;display:grid;gap:12px;margin-top:14px}
+.lnk{display:flex;align-items:center;gap:14px;padding:13px 16px;border-radius:16px;text-decoration:none;color:#fff;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px);transition:transform .15s,background .15s;animation:rise .5s both}
+.lnk:hover{background:rgba(255,255,255,.12)}
+.lnk:active{transform:scale(.98)}
+.lnk .ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;color:#fff}
+.lnk b{display:block;font-size:16px;font-weight:700}
+.lnk small{display:block;font-size:12.5px;color:#cfd6c7;direction:ltr;text-align:right}
+.lnk .arr{margin-inline-start:auto;opacity:.5}
+.lnk.soon{opacity:.45;pointer-events:none}
+.lnk.soon small::after{content:" • قريباً";direction:rtl}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.qrcard{width:100%;margin-top:26px;background:var(--cream);color:var(--ink);border-radius:22px;padding:18px;display:flex;gap:16px;align-items:center;
+  box-shadow:0 14px 34px rgba(0,0,0,.3);animation:rise .6s .5s both}
+.qrcard .q{background:#fff;border-radius:14px;padding:8px;box-shadow:0 0 0 2px var(--gold);flex:none}
+.qrcard .q img,.qrcard .q canvas{width:116px!important;height:116px!important;display:block}
+.qrcard h3{font-size:17px;color:var(--g)}
+.qrcard p{font-size:13px;color:#5b5b5b;margin-top:4px;line-height:1.6}
+.share{margin-top:10px;border:0;background:var(--g);color:#fff;font:inherit;font-weight:700;font-size:13px;padding:7px 14px;border-radius:10px;cursor:pointer}
+footer{margin-top:26px;font-size:12px;color:#aeb8a5;text-align:center}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+@keyframes rise{from{transform:translateY(14px);opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@media (min-width:900px){.page{padding-top:56px}}
+@media (min-width:1700px){body{zoom:1.25}}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="logo"><img src="logo-white.svg" alt="كاڤيوو Qaveo"></div>
+  <h1>كاڤيوو Qaveo</h1>
+  <p class="tag">Coffee &amp; Sweets</p>
+  <p class="sub">قهوة، حلو، ومشروبات باردة — بنغازي</p>
+  <span class="open" id="open" hidden><i></i><span id="openTxt"></span></span>
+
+  <a class="cta" id="menuBtn" href="./">
+    <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 2.5c-.6 1 .6 1.8 0 3M12 2.5c-.6 1 .6 1.8 0 3"/></svg></span>
+    <div><b>المنيو واطلب أونلاين</b><span>استلام من الكافي ولا توصيل لباب الحوش</span></div>
+    <span class="arr">←</span>
+  </a>
+
+  <h2 class="sec"><span>تابعنا وتواصل معانا</span></h2>
+  <div class="links" id="links"></div>
+
+  <div class="qrcard">
+    <div class="q" id="qr"></div>
+    <div>
+      <h3>امسح وافتح المنيو</h3>
+      <p>صوّر الكود بكاميرا تلفونك، يفتحلك المنيو كامل والأسعار، واطلب من غير ما تستنى.</p>
+      <button class="share" id="share">مشاركة الصفحة</button>
+    </div>
+  </div>
+  <footer>© كاڤيوو Qaveo</footer>
+</main>
+
+<script>
+// ====== عدّل البيانات هني بس ======
+const CAFE = {
+  whatsapp: '0941508585',   // واتساب الطلبات
+  phone:    '0941508585',   // اتصال
+  instagram:'',             // اسم الحساب بدون @  مثال: qaveo.cafe
+  tiktok:   '',             // اسم الحساب بدون @
+  snapchat: '',             // اسم الحساب
+  facebook: '',             // رابط الصفحة كامل
+  maps:     '',             // رابط الموقع من خرائط قوقل
+  hours:    null           // ساعات الدوام مثال: { open: 8, close: 24 }
+};
+// ===================================
+const base = location.href.replace(/links\.html.*$/, '');
+const intl = n => { n = String(n).replace(/\D/g, ''); return n.startsWith('0') ? '218' + n.slice(1) : n; };
+const I = {
+  wa:'<path d="M20 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.2A8.5 8.5 0 1 1 20 11.5z"/><path d="M9 8.5c0 3 2.5 6 6 6.5l1-1.6-2-1-1 .8c-1-.5-2-1.5-2.5-2.5l.8-1-1-2z"/>',
+  ig:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/>',
+  tt:'<path d="M9 18a3 3 0 1 1 0-6"/><path d="M9 18V3h4a5 5 0 0 0 5 5"/>',
+  sc:'<path d="M12 3a5 5 0 0 0-5 5v3l-2 1 2 1c-.5 2-2 3-3 3.5 1 .5 2 .5 2.5 1 .3.8.5 1.5 1.5 1.5 1 0 2 1 4 1s3-1 4-1 1.2-.7 1.5-1.5c.5-.5 1.5-.5 2.5-1-1-.5-2.5-1.5-3-3.5l2-1-2-1V8a5 5 0 0 0-5-5z"/>',
+  fb:'<path d="M14 21v-8h3l.5-3.5H14V7.5c0-1 .4-1.8 1.8-1.8H18V2.6A22 22 0 0 0 15.3 2.4C12.6 2.4 10.5 4 10.5 7v2.5H7.5V13h3v8"/>',
+  map:'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  tel:'<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"/>'
+};
+const L = [
+  { k:'wa',  t:'واتساب', s:CAFE.whatsapp, c:'#1f9d55', u:CAFE.whatsapp && 'https://wa.me/' + intl(CAFE.whatsapp) },
+  { k:'ig',  t:'انستغرام', s:CAFE.instagram && '@' + CAFE.instagram, c:'linear-gradient(45deg,#f9a03f,#d62976 55%,#7b3fbf)', u:CAFE.instagram && 'https://instagram.com/' + CAFE.instagram },
+  { k:'tt',  t:'تيك توك', s:CAFE.tiktok && '@' + CAFE.tiktok, c:'#111', u:CAFE.tiktok && 'https://www.tiktok.com/@' + CAFE.tiktok },
+  { k:'sc',  t:'سناب شات', s:CAFE.snapchat, c:'#e6c700', u:CAFE.snapchat && 'https://www.snapchat.com/add/' + CAFE.snapchat },
+  { k:'fb',  t:'فيسبوك', s:CAFE.facebook && 'Facebook', c:'#1b6fd8', u:CAFE.facebook },
+  { k:'map', t:'موقعنا على الخريطة', s:CAFE.maps && 'Google Maps', c:'#c94f3d', u:CAFE.maps },
+  { k:'tel', t:'اتصل بينا', s:CAFE.phone, c:'#5a6b51', u:CAFE.phone && 'tel:' + CAFE.phone },
+];
+document.getElementById('links').innerHTML = L.map((l, i) => `<a class="lnk ${l.u ? '' : 'soon'}" ${l.u ? `href="${l.u}" target="_blank" rel="noopener"` : ''} style="animation-delay:${.25 + i * .06}s">
+  <span class="ic" style="background:${l.c}"><svg viewBox="0 0 24 24">${I[l.k]}</svg></span>
+  <div><b>${l.t}</b><small>${l.s || ''}</small></div><span class="arr">‹</span></a>`).join('');
+document.getElementById('menuBtn').href = base;
+
+// مفتوح توا؟ (توقيت ليبيا)
+(() => { const h = CAFE.hours; if (!h) return; const now = new Date(Date.now() + 2 * 3600e3).getUTCHours();
+  const open = h.close > h.open ? now >= h.open && now < h.close : now >= h.open || now < h.close % 24;
+  const el = document.getElementById('open'); el.hidden = false;
+  document.getElementById('openTxt').textContent = open ? 'مفتوحين توا' : `مسكّرين — نفتحوا الساعة ${h.open}`;
+  if (!open) el.querySelector('i').style.cssText = 'background:#e0a24a;box-shadow:0 0 0 3px rgba(224,162,74,.25)'; })();
+
+new QRCode(document.getElementById('qr'), { text: base, width: 400, height: 400, colorDark: '#2f3a2a', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.H });
+document.getElementById('share').onclick = async () => {
+  const d = { title: 'كاڤيوو Qaveo', text: 'المنيو والطلب أونلاين', url: location.href.split('?')[0] };
+  try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(d.url); document.getElementById('share').textContent = 'تنسخ الرابط ✓'; } } catch {}
+};
+</script>
+</body>
+</html>
