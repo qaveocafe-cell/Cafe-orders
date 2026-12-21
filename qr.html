@@ -69,7 +69,7 @@ body{margin:0;font-family:Cairo,system-ui,sans-serif;background:#e9e6df;color:#2
 </head>
 <body>
 <div class="bar">
-  <a href="staff.html">→ اللوحة</a>
+  <a href="admin.html">→ لوحة المدير</a>
   <span class="sp"></span>
   <div class="seg" id="sizes">
     <button data-s="a4" class="on">بوستر A4</button>
@@ -95,7 +95,7 @@ onAuthStateChanged(getAuth(app), async u => {
     else try { const d = await getDoc(doc(db, 'users', u.uid)); ok = d.exists() && d.data().role === 'admin'; } catch {}
   }
   if (!ok) {
-    document.getElementById('gateMsg').innerHTML = 'الصفحة هذي للمدير بس.<br><a href="staff.html" style="color:#4a5842;font-weight:700">ادخل من اللوحة بحساب المدير</a>';
+    document.getElementById('gateMsg').innerHTML = 'الصفحة هذي للمدير بس.<br><a href="admin.html" style="color:#4a5842;font-weight:700">ادخل من لوحة المدير</a>';
     document.querySelector('.bar .seg').style.display = 'none';
     document.querySelector('.pbtn').style.display = 'none';
     return;

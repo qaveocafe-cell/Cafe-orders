@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة الطلبات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=6">
+<meta name="theme-color" content="#4a5842">
+<link rel="icon" href="logo.svg">
+</head>
+<body class="staff">
+
+<div class="pin hidden" id="loginView">
+  <img src="logo.svg" alt="كاڤيوو" style="height:90px;margin-bottom:8px">
+  <h2>لوحة الطلبات</h2>
+  <div id="tilesBox"><p class="meta">اختار اسمك</p><div class="tiles" id="tiles"><p class="meta">جاري التحميل...</p></div>
+    <a href="#" class="meta" id="emailMode">دخول بالإيميل</a></div>
+  <div id="pinBox" class="hidden">
+    <div class="tile big" id="pinWho"></div>
+    <input id="lPin" type="password" inputmode="numeric" autocomplete="off" dir="ltr" class="pinin" placeholder="••••">
+    <button class="btn" id="pinGo">دخول</button>
+    <a href="#" class="meta" id="pinBack">↩ مستخدم ثاني</a>
+  </div>
+  <div id="emailBox" class="hidden">
+    <label for="lEmail">الإيميل</label>
+    <input id="lEmail" type="email" autocomplete="username" dir="ltr">
+    <label for="lPass">كلمة السر</label>
+    <input id="lPass" type="password" autocomplete="current-password" dir="ltr" style="letter-spacing:normal;font-size:18px">
+    <button class="btn" id="login">دخول</button>
+    <a href="#" class="meta" id="emailBack">↩ رجوع للأسماء</a>
+  </div>
+  <div class="err" id="loginErr"></div>
+</div>
+</div>
+
+<div id="board" class="hidden">
+  <header class="top"><div class="wrap">
+    <div class="brandmini"><img src="logo-white.svg" alt="كاڤيوو"><h1>الطلبات</h1></div>
+    <div class="tools">
+      <button class="pill on" data-tab="active">الشغّالة <span id="cActive"></span></button>
+      <button class="pill" data-tab="closed">المنتهية</button>
+      <button class="pill" data-tab="pos">🧾 طلب داخل الكافي</button>
+      <button class="pill adminOnly" data-tab="menu">المنيو</button>
+      <button class="pill adminOnly" data-tab="report">الحسبة</button>
+      <button class="pill adminOnly" data-tab="users">الحسابات</button>
+      <button class="pill" id="alerts">🔔 فعّل التنبيه</button>
+      <a class="pill adminOnly" href="qr.html" style="text-decoration:none">كود QR</a>
+      <button class="pill hidden adminOnly" id="appSettings" onclick="CafeApp.settings()">⚙️ الرابط</button>
+      <span class="pill rolebadge" id="roleBadge"></span>
+      <button class="pill" id="logout">خروج</button>
+      <span class="live" id="live">...</span>
+    </div>
+  </div></header>
+  <div class="wrap"><div id="appStatus" class="hidden"></div><div class="grid" id="grid"></div><div id="menuAdmin" class="hidden"></div>
+    <div id="posView" class="hidden"></div><div id="reportView" class="hidden"></div><div id="usersView" class="hidden"></div></div>
+  <div class="sheet hidden" id="modal"><div class="panel" id="modalBody"></div></div>
+</div>
+
+<script type="module">
+import { app, db, configured, money, esc, $, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
+         query, where, orderBy, limit, onSnapshot, serverTimestamp, Timestamp, writeBatch, increment, runTransaction } from './fb.js?v=3';
+if (window.CafeApp) document.getElementById('appSettings').classList.remove('hidden');
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, createUserWithEmailAndPassword } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+
+const ST = { new: 'جديد', preparing: 'قيد التجهيز', ready: 'جاهز للاستلام', delivering: 'خرج للتوصيل', done: 'تم التسليم', cancelled: 'ملغي' };
+const NEXT = {
+  new: () => ['preparing', 'قبول وبدء التجهيز'],
+  preparing: o => o.type === 'delivery' ? ['delivering', 'خرج للتوصيل'] : o.type === 'dinein' ? ['done', 'تم التقديم'] : ['ready', 'جاهز للاستلام'],
+  ready: () => ['done', 'تم الاستلام'],
+  delivering: () => ['done', 'تم التوصيل'],
+};
+let tab = 'active', orders = [], first = true, audio = null, alertsOn = false, unsub = null, resubTimer = null;
+let prices = {}; // أسعار المنيو الحالية، عشان ننبّهوا لو سعر في طلب مش مظبوط
+let swReg = null;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => swReg = r).catch(() => {});
+
+if (!configured) {
+  document.body.innerHTML = '<p class="empty">المنظومة لسه ما تربطتش بـ Firebase — عدّل config.js</p>';
+  throw new Error('not configured');
+}
+const auth = getAuth(app);
+
+onAuthStateChanged(auth, user => {
+  if (user) start(); else stop();
+});
+
+// ===== شاشة الدخول: مربعات بالأسماء + رمز =====
+const OWNER_EMAIL = 'cafe.tablte@gmail.com';
+const ADMIN_PAGE = /admin\.html/.test(location.pathname); // صفحة المدير المفصولة
+if (ADMIN_PAGE) { document.title = 'كاڤيوو — لوحة المدير'; document.querySelectorAll('.pin h2, .brandmini h1').forEach(h => h.textContent = 'لوحة المدير'); }
+const pinPass = pin => 'qv-' + pin + '-cafe';            // الرمز القصير يتحوّل لكلمة سر داخلية
+const COLORS = ['#4a5842', '#7a5c3e', '#3e5f7a', '#7a3e5c', '#5c7a3e', '#8a6d2f'];
+let pickTile = null;
+const showBox = id => ['tilesBox', 'pinBox', 'emailBox'].forEach(b => $('#' + b).classList.toggle('hidden', b !== id));
+const tileHtml = (t, i, big) => `<span class="av" style="background:${t.owner ? '#c9a96a' : COLORS[i % COLORS.length]}">${t.owner ? '👑' : esc((t.name || '?').trim()[0])}</span><b>${esc(t.name)}</b><small>${t.role === 'admin' ? 'مدير' : 'موظف'}</small>`;
+async function loadTiles() {
+  let list = [];
+  try { const s = await getDocs(collection(db, 'loginTiles')); list = s.docs.map(d => ({ uid: d.id, ...d.data() })).filter(t => t.email); } catch (e) { console.warn(e); }
+  list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  if (ADMIN_PAGE) list = list.filter(t => t.role === 'admin');
+  list.unshift({ owner: true, name: 'المدير', role: 'admin', email: OWNER_EMAIL });
+  $('#tiles').innerHTML = list.map((t, i) => `<button class="tile" data-i="${i}">${tileHtml(t, i)}</button>`).join('');
+  $('#tiles').querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i; pickTile = list[i];
+    $('#pinWho').innerHTML = tileHtml(pickTile, i);
+    const pin = $('#lPin'); pin.value = '';
+    pin.placeholder = pickTile.owner ? 'كلمة السر' : 'الرمز';
+    pin.inputMode = pickTile.owner ? 'text' : 'numeric';
+    pin.classList.toggle('pinin', !pickTile.owner);
+    $('#loginErr').textContent = ''; showBox('pinBox'); setTimeout(() => pin.focus(), 50);
+  });
+}
+async function doLogin(email, pass, btn) {
+  $('#loginErr').textContent = ''; btn.disabled = true;
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+    // التطبيق على التابلت ياخذ الدخول عشان يرن حتى وهو في الخلفية
+    if (window.CafeApp) try { CafeApp.saveLogin(app.options.apiKey, app.options.projectId, email, pass); } catch {}
+    $('#lPin').value = ''; $('#lPass').value = '';
+  } catch (e) {
+    $('#loginErr').textContent = /too-many/.test(e.code || '') ? 'محاولات كثيرة، استنى شوية وعاود'
+      : /invalid|wrong|user-not-found/.test(e.code || '') ? (pickTile && !pickTile.owner ? 'الرمز غلط' : 'كلمة السر غلط') : 'ما قدرناش ندخلوا، تأكد من النت';
+  }
+  btn.disabled = false;
+}
+$('#pinGo').onclick = () => { const v = $('#lPin').value.trim(); if (!v || !pickTile) return; doLogin(pickTile.email, pickTile.owner ? v : pinPass(v), $('#pinGo')); };
+$('#lPin').onkeydown = e => { if (e.key === 'Enter') $('#pinGo').click(); };
+$('#pinBack').onclick = e => { e.preventDefault(); $('#loginErr').textContent = ''; showBox('tilesBox'); };
+$('#emailMode').onclick = e => { e.preventDefault(); showBox('emailBox'); };
+$('#emailBack').onclick = e => { e.preventDefault(); showBox('tilesBox'); };
+$('#login').onclick = () => { pickTile = null; doLogin($('#lEmail').value.trim(), $('#lPass').value, $('#login')); };
+$('#lPass').onkeydown = e => { if (e.key === 'Enter') $('#login').click(); };
+$('#logout').onclick = async () => {
+  if (!confirm('تبي تخرج من اللوحة؟ التابلت ما عادش يرن.')) return;
+  if (window.CafeApp) try { CafeApp.clearLogin(); } catch {}
+  await signOut(auth);
+};
+
+function stop() {
+  role = null; me = null;
+  if (unsub) { unsub(); unsub = null; }
+  clearInterval(resubTimer);
+  $('#board').classList.add('hidden'); $('#loginView').classList.remove('hidden'); showBox('tilesBox'); loadTiles();
+}
+
+// ===== الصلاحيات: مدير ولا موظف =====
+const OWNER = 'cafe.tablte@gmail.com'; // حساب المالك، دايماً مدير
+let role = null, me = null, myName = '';
+async function loadRole(user) {
+  me = user;
+  if ((user.email || '').toLowerCase() === OWNER) {
+    role = 'admin';
+    try { await setDoc(doc(db, 'users', user.uid), { email: user.email.toLowerCase(), name: 'المالك', role: 'admin', owner: true }, { merge: true }); } catch {}
+    return;
+  }
+  try { const d = await getDoc(doc(db, 'users', user.uid)); role = d.exists() ? d.data().role : null; myName = d.exists() ? d.data().name || '' : ''; }
+  catch { role = null; }
+}
+const isAdmin = () => role === 'admin';
+
+async function start() {
+  await loadRole(auth.currentUser);
+  if (!role) {
+    $('#loginErr').textContent = 'حسابك مش مفعّل في المنظومة، كلّم المدير.';
+    await signOut(auth); return;
+  }
+  if (ADMIN_PAGE && !isAdmin()) {
+    $('#loginErr').textContent = 'الصفحة هذي للمدير بس. الموظفين يدخلوا من لوحة الطلبات.';
+    await signOut(auth); return;
+  }
+  $('#loginView').classList.add('hidden'); $('#board').classList.remove('hidden');
+  document.querySelectorAll('.adminOnly').forEach(el => el.classList.toggle('hidden', el.id === 'appSettings' ? !(isAdmin() && window.CafeApp) : !(isAdmin() && ADMIN_PAGE)));
+  if (ADMIN_PAGE && tab === 'active' && !start.done) { start.done = true; setTimeout(() => document.querySelector('[data-tab="report"]').click(), 0); }
+  $('#roleBadge').textContent = (isAdmin() ? '👑 مدير' : '👤 موظف') + ' • ' + (myName || ((me.email || '').toLowerCase() === OWNER ? 'المالك' : me.email || ''));
+  if (!(isAdmin() && ADMIN_PAGE) && ['menu', 'report', 'users'].includes(tab)) tab = 'active';
+  // أول مرة: نجهّزوا عدّاد الطلبات
+  if (isAdmin()) try {
+    const c = await getDoc(doc(db, 'meta', 'counter'));
+    if (!c.exists()) await setDoc(doc(db, 'meta', 'counter'), { n: 0 });
+  } catch (e) { console.error(e); $('#live').textContent = '⚠️ تأكد من قواعد الحماية (Rules)'; }
+  loadPrices();
+  subscribe();
+  appCheck();
+  clearInterval(resubTimer);
+  resubTimer = setInterval(subscribe, 60 * 60 * 1000); // كل ساعة نحدّثوا نافذة آخر 24 ساعة
+}
+
+function subscribe() {
+  if (unsub) unsub();
+  first = true;
+  const since = Timestamp.fromMillis(Date.now() - 24 * 3600 * 1000);
+  unsub = onSnapshot(query(collection(db, 'orders'), where('createdAt', '>=', since), orderBy('createdAt', 'desc'), limit(200)), snap => {
+    const fresh = [];
+    snap.docChanges().forEach(ch => { if (ch.type === 'added' && !first && ch.doc.data().status === 'new') fresh.push({ id: ch.doc.id, ...ch.doc.data() }); });
+    orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (fresh.length) notify(fresh);
+    first = false;
+    $('#live').textContent = 'متصل • ' + new Date().toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tripoli' });
+    if (tab === 'active' || tab === 'closed') render();
+  }, err => { console.error(err); $('#live').textContent = '⚠️ مش متصل'; });
+}
+
+async function loadPrices() {
+  try { const s = await getDocs(collection(db, 'items')); prices = {}; s.forEach(d => prices[d.id] = d.data().price); } catch {}
+}
+
+function render() {
+  const active = orders.filter(o => !['done', 'cancelled'].includes(o.status));
+  $('#cActive').textContent = active.length ? `(${active.length})` : '';
+  const list = tab === 'active' ? active.slice().reverse() : orders.filter(o => ['done', 'cancelled'].includes(o.status));
+  const newCount = active.filter(o => o.status === 'new').length;
+  document.title = newCount ? `(${newCount}) طلب جديد!` : 'لوحة الطلبات';
+  if (!list.length) { $('#grid').innerHTML = `<p class="empty">${tab === 'active' ? 'ما فيش طلبات توا' : 'ما فيش طلبات منتهية اليوم'}</p>`; return; }
+  $('#grid').innerHTML = list.map(o => {
+    const nx = NEXT[o.status]?.(o);
+    const priceOff = (o.items || []).some(i => prices[i.id] !== undefined && Math.abs(prices[i.id] - i.price) > 0.001);
+    const calc = Math.round(((o.items || []).reduce((s, i) => s + i.price * i.qty, 0) + (+o.fee || 0)) * 1000) / 1000;
+    return `<div class="order ${o.status === 'new' ? 'new' : ''}">
+      <div class="head"><span class="num">#${esc(o.num)}</span>
+        <span class="tag ${o.type === 'delivery' ? 'delivery' : 'pickup'}">${o.type === 'delivery' ? '🛵 توصيل' : o.type === 'dinein' ? '☕ داخل الكافي' : '🏪 استلام'}</span></div>
+      <div class="st">${ST[o.status] || ''} • <span class="meta">${ago(o.createdAt)}</span></div>
+      <ul>${(o.items || []).map(i => `<li><b>${+i.qty}×</b> ${esc(i.name)}</li>`).join('')}</ul>
+      ${o.notes ? `<div>📝 ${esc(o.notes)}</div>` : ''}
+      <div class="meta">👤 ${esc(o.name)}${o.phone ? ` • <a href="tel:${esc(o.phone)}" dir="ltr">${esc(o.phone)}</a>` : ''}${o.by ? ` • سجّله ${esc(o.by)}` : ''}</div>
+      ${o.address ? `<div class="meta">📍 ${esc(o.address)}</div>` : ''}
+      <div><b>${money(+o.total || 0)}</b> <span class="meta">• ${o.payment === 'whatsapp' ? '💳 دفع إلكتروني — تواصل معاه واتساب' : 'كاش'}</span></div>
+      ${priceOff || Math.abs(calc - (+o.total || 0)) > 0.001 ? `<div style="color:var(--bad);font-weight:700">⚠️ الأسعار في الطلب هذا مختلفة عن المنيو، راجعها</div>` : ''}
+      ${o.payment === 'whatsapp' ? `<a class="meta" href="https://wa.me/${esc(waNum(o.phone))}" target="_blank" rel="noopener">فتح واتساب الزبون</a>` : ''}
+      ${nx || o.status === 'new' ? `<div class="acts">
+        ${nx ? `<button data-id="${esc(o.id)}" data-s="${nx[0]}">${nx[1]}</button>` : ''}
+        ${!['done', 'cancelled'].includes(o.status) ? `<button class="ghost" data-id="${esc(o.id)}" data-num="${esc(o.num)}" data-s="cancelled">إلغاء</button>` : ''}
+      </div>` : ''}
+    </div>`;
+  }).join('');
+}
+// 09XXXXXXXX → 2189XXXXXXXX
+function waNum(p) { p = String(p).replace(/[^0-9]/g, ''); return p.startsWith('0') ? '218' + p.slice(1) : p; }
+
+$('#grid').onclick = async e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  if (window.CafeApp && CafeApp.stopRing) try { CafeApp.stopRing(); } catch {} // الموظف شاف الطلب
+  if (b.dataset.s === 'cancelled' && !confirm('تبي تلغي الطلب #' + b.dataset.num + '؟')) return;
+  b.disabled = true;
+  try { await updateDoc(doc(db, 'orders', b.dataset.id), { status: b.dataset.s, updatedAt: serverTimestamp() }); }
+  catch (err) { alert('ما قدرناش نحدّثوا الطلب'); b.disabled = false; }
+};
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+  $('#grid').classList.toggle('hidden', !['active', 'closed'].includes(tab));
+  $('#menuAdmin').classList.toggle('hidden', tab !== 'menu');
+  $('#reportView').classList.toggle('hidden', tab !== 'report');
+  $('#usersView').classList.toggle('hidden', tab !== 'users');
+  $('#posView').classList.toggle('hidden', tab !== 'pos');
+  if (tab === 'pos') loadPos(); else if (tab === 'menu') loadMenuAdmin(); else if (tab === 'report') loadReport(); else if (tab === 'users') loadUsers(); else render();
+});
+
+// ===== التنبيه: صوت + إشعار =====
+$('#alerts').onclick = async () => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  await audio.resume();
+  alertsOn = true;
+  if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
+  $('#alerts').textContent = '🔔 التنبيه شغّال'; $('#alerts').classList.add('on');
+  beep();
+};
+function beep() {
+  if (!audio) return;
+  [0, 0.25, 0.5].forEach(t => {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880; o.type = 'sine';
+    g.gain.setValueAtTime(0.0001, audio.currentTime + t);
+    g.gain.exponentialRampToValueAtTime(0.4, audio.currentTime + t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + t + 0.2);
+    o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.22);
+  });
+}
+function notify(fresh) {
+  if (alertsOn) beep();
+  if ('vibrate' in navigator) navigator.vibrate([300, 100, 300]);
+  if (window.CafeApp) { // التطبيق يرن بصوت عالي على طول
+    try { fresh.forEach(o => CafeApp.ring(o.id, String(o.num), o.type || '', (o.items || []).map(i => `${i.qty}× ${i.name}`).join('، '), +o.total || 0)); } catch {}
+    return;
+  }
+  if ('Notification' in window && Notification.permission === 'granted') {
+    fresh.forEach(async o => {
+      const title = `طلب جديد #${o.num} — ${o.type === 'delivery' ? 'توصيل' : 'استلام'}`;
+      const opts = { body: (o.items || []).map(i => `${i.qty}× ${i.name}`).join('، '), tag: 'order-' + o.id, requireInteraction: true };
+      try { if (swReg) return await swReg.showNotification(title, opts); } catch {}
+      try { new Notification(title, opts); } catch {}
+    });
+  }
+}
+function ago(ts) {
+  if (!ts || !ts.toMillis) return 'توا';
+  const ms = ts.toMillis(), m = Math.floor((Date.now() - ms) / 60000);
+  const clock = new Date(ms).toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tripoli' });
+  return clock + ' • ' + (m < 1 ? 'توا' : m < 60 ? `من ${m} دقيقة` : `من ${Math.floor(m / 60)} ساعة`);
+}
+
+// ===== إدارة المنيو =====
+let adm = { categories: [], items: [] };
+const imgCache = {};
+
+async function loadMenuAdmin() {
+  try {
+    const [cs, is] = await Promise.all([getDocs(query(collection(db, 'categories'), orderBy('sort'))), getDocs(collection(db, 'items'))]);
+    adm.categories = cs.docs.map(d => ({ id: d.id, ...d.data() }));
+    adm.items = is.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.sort ?? 999) - (b.sort ?? 999) || String(a.name).localeCompare(b.name));
+    prices = {}; adm.items.forEach(i => prices[i.id] = i.price);
+    renderMenuAdmin();
+  } catch (e) { console.error(e); $('#menuAdmin').innerHTML = '<p class="empty">ما قدرناش نجيبوا المنيو</p>'; }
+}
+
+function getImg(id, v) {
+  const key = id + ':' + v;
+  if (!imgCache[key]) imgCache[key] = getDoc(doc(db, 'images', id)).then(d => d.exists() ? d.data().data : '').catch(() => '');
+  return imgCache[key];
+}
+
+function renderMenuAdmin() {
+  const box = $('#menuAdmin');
+  box.innerHTML = `<div class="mtools">
+      <button class="btn small" data-act="newItem">+ صنف جديد</button>
+      <button class="btn small light" data-act="newCat">+ قسم جديد</button>
+      ${!adm.categories.length ? '<button class="btn small light" data-act="demo">حط منيو كاڤيوو</button>' : ''}
+    </div>` + adm.categories.map(c => {
+    const items = adm.items.filter(i => i.categoryId === c.id);
+    return `<section class="mcat">
+      <div class="mcat-head"><h3>${esc(c.name)} <span class="meta">(${items.length})</span></h3>
+        <span><button class="link" data-act="editCat" data-id="${esc(c.id)}">تعديل الاسم</button>
+        <button class="link bad" data-act="delCat" data-id="${esc(c.id)}">مسح</button></span></div>
+      ${items.length ? items.map(i => `<div class="mitem ${i.available !== false ? '' : 'off'}" data-act="editItem" data-id="${esc(i.id)}">
+          ${i.imgv ? `<img data-img="${esc(i.id)}" data-v="${+i.imgv}" alt="">` : `<div class="noimg">☕</div>`}
+          <div class="minfo"><b>${esc(i.name)}</b>${i.description ? `<span class="meta">${esc(i.description)}</span>` : ''}</div>
+          <div class="mprice">${money(+i.price)}</div>
+          <label class="sw" data-stop="1"><input type="checkbox" data-act="toggle" data-id="${esc(i.id)}" ${i.available !== false ? 'checked' : ''}><span>${i.available !== false ? 'متوفر' : 'خالص'}</span></label>
+        </div>`).join('') : '<p class="meta" style="padding:8px 4px">ما فيه أصناف في القسم هذا</p>'}
+    </section>`;
+  }).join('');
+  box.querySelectorAll('img[data-img]').forEach(el => getImg(el.dataset.img, el.dataset.v).then(src => { if (src) el.src = src; }));
+}
+
+$('#menuAdmin').onclick = async e => {
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  if (e.target.closest('[data-stop]') && t.dataset.act === 'editItem') return;
+  const id = t.dataset.id, act = t.dataset.act;
+  if (act === 'newItem') itemForm(null);
+  if (act === 'editItem') itemForm(adm.items.find(i => i.id === id));
+  if (act === 'newCat') catForm(null);
+  if (act === 'editCat') catForm(adm.categories.find(c => c.id === id));
+  if (act === 'demo') { t.disabled = true; await seedDemo(); loadMenuAdmin(); }
+  if (act === 'delCat') {
+    const c = adm.categories.find(c => c.id === id);
+    if (adm.items.some(i => i.categoryId === id)) { alert('القسم فيه أصناف، امسحهم أو انقلهم أول'); return; }
+    if (!confirm(`تبي تمسح قسم "${c.name}"؟`)) return;
+    try { await deleteDoc(doc(db, 'categories', id)); loadMenuAdmin(); } catch { alert('ما قدرناش نمسحوا القسم'); }
+  }
+};
+$('#menuAdmin').onchange = async e => {
+  const t = e.target.closest('[data-act="toggle"]'); if (!t) return;
+  try { await updateDoc(doc(db, 'items', t.dataset.id), { available: t.checked }); loadMenuAdmin(); }
+  catch { alert('ما قدرناش نحفظوا'); t.checked = !t.checked; }
+};
+
+function openModal(html) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeModal() { $('#modal').classList.add('hidden'); }
+$('#modal').onclick = e => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); };
+
+function itemForm(it) {
+  if (!adm.categories.length) { alert('زيد قسم أول'); return; }
+  let newImage = null, removeImage = false;
+  openModal(`<button class="close" data-close>✕</button>
+    <h2>${it ? 'تعديل صنف' : 'صنف جديد'}</h2>
+    <div class="imgpick">
+      <div id="fPrev"><div class="noimg big">☕</div></div>
+      <div><label class="btn small light" style="display:inline-block;margin:0">صورة من الجهاز<input type="file" id="fImg" accept="image/*" hidden></label>
+      <button type="button" class="link bad" id="fNoImg">بدون صورة</button>
+      <p class="meta">الصورة اختيارية</p></div>
+    </div>
+    <label for="fN">اسم الصنف</label><input id="fN" maxlength="60" value="${it ? esc(it.name) : ''}">
+    <label for="fD">وصف قصير (اختياري)</label><input id="fD" maxlength="120" value="${it ? esc(it.description || '') : ''}">
+    <label for="fP">السعر (د.ل)</label><input id="fP" type="number" inputmode="decimal" step="0.25" min="0" value="${it ? +it.price : ''}" dir="ltr">
+    <label for="fC">القسم</label>
+    <select id="fC">${adm.categories.map(c => `<option value="${esc(c.id)}" ${it && it.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+    <label class="chk"><input type="checkbox" id="fA" ${!it || it.available !== false ? 'checked' : ''}> متوفر للطلب</label>
+    <button class="btn" id="fSave">حفظ</button>
+    ${it ? '<button class="btn ghostbtn" id="fDel">مسح الصنف</button>' : ''}
+    <div class="err" id="fErr"></div>`);
+  if (it && it.imgv) getImg(it.id, it.imgv).then(src => { if (src && !newImage && !removeImage) $('#fPrev').innerHTML = `<img src="${src}">`; });
+
+  $('#fImg').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { newImage = await shrink(f); removeImage = false; $('#fPrev').innerHTML = `<img src="${newImage}">`; }
+    catch { $('#fErr').textContent = 'ما قدرناش نقروا الصورة'; }
+  };
+  $('#fNoImg').onclick = () => { newImage = null; removeImage = true; $('#fPrev').innerHTML = '<div class="noimg big">☕</div>'; };
+  $('#fSave').onclick = async () => {
+    const name = $('#fN').value.trim(), price = parseFloat($('#fP').value);
+    if (!name || name.length > 60) { $('#fErr').textContent = 'اكتب اسم الصنف'; return; }
+    if (!(price >= 0) || price > 100000) { $('#fErr').textContent = 'السعر غير صحيح'; return; }
+    const btn = $('#fSave'); btn.disabled = true; $('#fErr').textContent = '';
+    try {
+      const data = { name, description: $('#fD').value.trim().slice(0, 120), price: Math.round(price * 1000) / 1000,
+                     categoryId: $('#fC').value, available: $('#fA').checked };
+      const ref = it ? doc(db, 'items', it.id) : doc(collection(db, 'items'));
+      const b = writeBatch(db);
+      if (removeImage) { data.imgv = 0; b.delete(doc(db, 'images', ref.id)); }
+      else if (newImage) { data.imgv = (it?.imgv || 0) + 1; b.set(doc(db, 'images', ref.id), { data: newImage }); }
+      else if (!it) data.imgv = 0;
+      if (it) b.update(ref, data); else b.set(ref, data);
+      await b.commit();
+      closeModal(); loadMenuAdmin();
+    } catch (err) { console.error(err); $('#fErr').textContent = 'ما قدرناش نحفظوا، تأكد من النت'; btn.disabled = false; }
+  };
+  if (it) $('#fDel').onclick = async () => {
+    if (!confirm(`تبي تمسح "${it.name}"؟`)) return;
+    try {
+      const b = writeBatch(db); b.delete(doc(db, 'items', it.id)); b.delete(doc(db, 'images', it.id)); await b.commit();
+      closeModal(); loadMenuAdmin();
+    } catch { $('#fErr').textContent = 'ما قدرناش نمسحوا'; }
+  };
+}
+
+function catForm(c) {
+  openModal(`<button class="close" data-close>✕</button>
+    <h2>${c ? 'تعديل القسم' : 'قسم جديد'}</h2>
+    <label for="cN">اسم القسم</label><input id="cN" maxlength="40" value="${c ? esc(c.name) : ''}">
+    <button class="btn" id="cSave">حفظ</button><div class="err" id="cErr"></div>`);
+  $('#cSave').onclick = async () => {
+    const name = $('#cN').value.trim();
+    if (!name || name.length > 40) { $('#cErr').textContent = 'اكتب اسم القسم'; return; }
+    try {
+      if (c) await updateDoc(doc(db, 'categories', c.id), { name });
+      else await addDoc(collection(db, 'categories'), { name, sort: adm.categories.reduce((m, x) => Math.max(m, x.sort ?? 0), -1) + 1 });
+      closeModal(); loadMenuAdmin();
+    } catch { $('#cErr').textContent = 'ما قدرناش نحفظوا'; }
+  };
+}
+
+// نصغّروا الصورة (أقصى 500 بكسل) عشان تتحفظ ببلاش وتفتح بسرعة
+function shrink(file) {
+  return new Promise((ok, fail) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 500 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      let q = 0.8, out = cv.toDataURL('image/jpeg', q);
+      while (out.length > 700000 && q > 0.3) { q -= 0.1; out = cv.toDataURL('image/jpeg', q); }
+      ok(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(); };
+    img.src = url;
+  });
+}
+
+// ===== حالة التنبيه في تطبيق التابلت =====
+const ISSUES = { login: 'التابلت مش مربوط بحسابك (ما يرنش في الخلفية)', notif: 'الإشعارات مطفية', battery: 'توفير البطارية ممكن يوقف التطبيق', overlay: 'إذن "الظهور فوق التطبيقات" مطفي' };
+function appCheck() {
+  if (!window.CafeApp) return;
+  const box = $('#appStatus');
+  const st = typeof CafeApp.status === 'function' ? CafeApp.status() : (CafeApp.loggedIn() ? '' : 'login,');
+  const list = st.split(',').filter(Boolean);
+  box.classList.remove('hidden');
+  box.innerHTML = `<div class="${list.length ? 'warnbox' : 'okbox'}" style="margin-top:12px">
+      ${list.length ? '⚠️ التنبيه مش مضمون: ' + list.map(k => ISSUES[k] || k).join('، ') : '✅ التنبيه جاهز: الطلبات ترن بصوت عالي وتطلع فوق الشاشة'}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        ${list.includes('login') ? '<button class="btn small" id="aLink">🔗 ربط التابلت</button>' : ''}
+        ${list.some(k => k !== 'login') ? '<button class="btn small light" id="aFix">⚙️ إصلاح الأذونات</button>' : ''}
+        ${typeof CafeApp.testRing === 'function' ? '<button class="btn small light" id="aTest">🔔 جرّب الرنة</button>' : ''}
+      </div></div>`;
+  if ($('#aTest')) $('#aTest').onclick = () => CafeApp.testRing();
+  if ($('#aFix')) $('#aFix').onclick = () => CafeApp.fixPermissions();
+  if ($('#aLink')) $('#aLink').onclick = linkApp;
+}
+window.cafeAppResumed = () => { if (me) appCheck(); };
+function linkApp() {
+  openModal(`<button class="close" data-close>✕</button>
+    <h2>ربط التابلت بحسابك</h2>
+    <p class="meta">اكتب كلمة السر مرة وحدة، باش التابلت يرن مع كل طلب حتى وهو في الخلفية.</p>
+    <label>الإيميل</label><input value="${esc(me.email || '')}" disabled dir="ltr">
+    <label for="aP">كلمة السر</label><input id="aP" type="password" dir="ltr">
+    <button class="btn" id="aGo">ربط</button><div class="err" id="aErr"></div>`);
+  $('#aGo').onclick = async () => {
+    const pass = $('#aP').value;
+    try { await signInWithEmailAndPassword(auth, me.email, pass); }
+    catch { $('#aErr').textContent = 'كلمة السر غلط'; return; }
+    try { CafeApp.saveLogin(app.options.apiKey, app.options.projectId, me.email, pass); } catch {}
+    closeModal();
+    setTimeout(appCheck, 2500);
+  };
+}
+
+// ===== طلب داخل الكافي (كاشير) =====
+let posMenu = null, posCart = {}, posCat = null, posPay = 'cash';
+async function loadPos() {
+  const box = $('#posView');
+  if (!posMenu) {
+    box.innerHTML = '<p class="empty">جاري تحميل المنيو...</p>';
+    try {
+      const [cs, is] = await Promise.all([getDocs(query(collection(db, 'categories'), orderBy('sort'))), getDocs(collection(db, 'items'))]);
+      const items = is.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.available !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+      posMenu = { cats: cs.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => items.some(i => i.categoryId === c.id)), items };
+      posCat = posMenu.cats[0]?.id;
+    } catch (e) { box.innerHTML = '<p class="empty">ما قدرناش نجيبوا المنيو</p>'; return; }
+  }
+  renderPos();
+}
+function renderPos() {
+  const m = posMenu, lines = Object.entries(posCart).map(([id, q]) => ({ ...m.items.find(i => i.id === id), qty: q })).filter(l => l.name);
+  const total = r3(lines.reduce((t, l) => t + l.price * l.qty, 0));
+  $('#posView').innerHTML = `<div class="pos">
+    <div class="posmenu">
+      <div class="chips">${m.cats.map(c => `<button class="chip ${c.id === posCat ? 'on' : ''}" data-pc="${c.id}">${esc(c.name)}</button>`).join('')}</div>
+      <div class="posgrid">${m.items.filter(i => i.categoryId === posCat).map(i => `<button class="positem" data-pi="${i.id}">
+        ${posCart[i.id] ? `<span class="q">${posCart[i.id]}</span>` : ''}<b>${esc(i.name)}</b><span>${money(+i.price)}</span></button>`).join('')}</div>
+    </div>
+    <div class="poscart">
+      <h3>الطلب</h3>
+      ${lines.length ? lines.map(l => `<div class="pline"><span>${esc(l.name)}</span>
+        <span class="qty"><button data-dec="${l.id}">−</button><b>${l.qty}</b><button data-inc="${l.id}">+</button></span><span>${money(r3(l.price * l.qty))}</span></div>`).join('')
+        : '<p class="meta">اضغط على الأصناف باش تزيدها</p>'}
+      <div class="ptotal">الإجمالي <b>${money(total)}</b></div>
+      <input id="pName" maxlength="40" placeholder="الطاولة ولا اسم الزبون (اختياري)">
+      <input id="pNote" maxlength="200" placeholder="ملاحظات (اختياري)">
+      <div class="seg"><button class="${posPay === 'cash' ? 'on' : ''}" data-pp="cash">💵 كاش</button><button class="${posPay === 'whatsapp' ? 'on' : ''}" data-pp="whatsapp">💳 إلكتروني</button></div>
+      <label class="chk"><input type="checkbox" id="pDone"> تسلّم ودفع على طول (ما يدخلش للتجهيز)</label>
+      <button class="btn" id="pSave" ${lines.length ? '' : 'disabled'}>✓ تسجيل الطلب</button>
+      ${lines.length ? '<a href="#" class="meta" id="pClear">تفريغ</a>' : ''}
+      <div class="err" id="pErr"></div>
+    </div></div>`;
+  const V = $('#posView');
+  V.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { posCat = b.dataset.pc; renderPos(); });
+  V.querySelectorAll('[data-pi]').forEach(b => b.onclick = () => { posCart[b.dataset.pi] = (posCart[b.dataset.pi] || 0) + 1; keepPos(); });
+  V.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { posCart[b.dataset.inc]++; keepPos(); });
+  V.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { if (--posCart[b.dataset.dec] <= 0) delete posCart[b.dataset.dec]; keepPos(); });
+  V.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { posPay = b.dataset.pp; keepPos(); });
+  if ($('#pClear')) $('#pClear').onclick = e => { e.preventDefault(); posCart = {}; renderPos(); };
+  $('#pSave').onclick = () => savePos(lines, total);
+}
+function keepPos() { const n = $('#pName').value, t = $('#pNote').value, d = $('#pDone').checked; renderPos(); $('#pName').value = n; $('#pNote').value = t; $('#pDone').checked = d; }
+async function savePos(lines, total) {
+  const btn = $('#pSave'); btn.disabled = true; $('#pErr').textContent = '';
+  const status = $('#pDone').checked ? 'done' : 'preparing';
+  const data = { name: $('#pName').value.trim() || 'داخل الكافي', phone: '', type: 'dinein', address: '', payment: posPay,
+    notes: $('#pNote').value.trim(), status, items: lines.map(l => ({ id: l.id, name: l.name, price: +l.price, qty: l.qty })),
+    subtotal: total, fee: 0, total, by: me.email && !/@staff\.qaveo\.ly$/.test(me.email) ? me.email : (myName || '') };
+  try {
+    const ref = doc(collection(db, 'orders'));
+    const num = await runTransaction(db, async tx => {
+      const cRef = doc(db, 'meta', 'counter'), c = await tx.get(cRef);
+      const n = ((c.exists() && c.data().n) || 0) + 1;
+      c.exists() ? tx.update(cRef, { n }) : tx.set(cRef, { n });
+      tx.set(ref, { ...data, num: n, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      return n;
+    });
+    posCart = {}; renderPos();
+    $('#pErr').innerHTML = `<span style="color:var(--brand)">✓ تسجّل الطلب #${num} — ${money(total)}</span>`;
+  } catch (e) { console.error(e); $('#pErr').textContent = 'ما تسجّلش: ' + (e.code || e.message || ''); btn.disabled = false; }
+}
+
+// ===== الحسابات: يومية + شهرية + مصاريف + يوميات العمال =====
+const PAYL = { cash: 'كاش', whatsapp: 'دفع إلكتروني' };
+const EXP_CATS = ['مشتريات وخامات', 'إيجار', 'كهرباء ومياه', 'غاز', 'صيانة', 'نظافة', 'توصيل', 'أخرى'];
+const todayStr = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); // توقيت ليبيا +2
+const dayRange = d => { const [y, m, dd] = d.split('-').map(Number); const s = Date.UTC(y, m - 1, dd) - 2 * 3600e3; return [s, s + 86400e3]; };
+const monthRange = mo => { const [y, m] = mo.split('-').map(Number); return [Date.UTC(y, m - 1, 1) - 2 * 3600e3, Date.UTC(y, m, 1) - 2 * 3600e3]; };
+const r3 = n => Math.round(n * 1000) / 1000;
+const sumBy = (a, f) => r3(a.reduce((t, x) => t + (+f(x) || 0), 0));
+const libyaDay = ts => new Date((ts?.toMillis ? ts.toMillis() : Date.now()) + 2 * 3600e3).toISOString().slice(0, 10);
+let reportDay = null, reportMode = 'day', reportData = null, workers = [];
+
+async function loadReport(keepDay) {
+  if (!keepDay) { reportDay = todayStr(); reportMode = reportMode || 'day'; }
+  const box = $('#reportView');
+  box.innerHTML = '<p class="empty">جاري الحساب...</p>';
+  const month = reportDay.slice(0, 7);
+  try {
+    const [s, e] = reportMode === 'month' ? monthRange(month) : dayRange(reportDay);
+    const [oSnap, lSnap, wSnap] = await Promise.all([
+      getDocs(query(collection(db, 'orders'), where('createdAt', '>=', Timestamp.fromMillis(s)), where('createdAt', '<', Timestamp.fromMillis(e)), orderBy('createdAt'))),
+      getDocs(query(collection(db, 'ledger'), where('month', '==', month))),
+      getDocs(collection(db, 'workers')),
+    ]);
+    workers = wSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.active !== false).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    const os = oSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    let led = lSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (reportMode === 'day') led = led.filter(x => x.day === reportDay);
+    const canc = os.filter(o => o.status === 'cancelled');
+    const sold = os.filter(o => o.status !== 'cancelled');          // كل طلب مش ملغي يتحسب مبيعات
+    const done = sold.filter(o => o.status === 'done'), open = sold.filter(o => o.status !== 'done');
+    const items = {};
+    sold.forEach(o => (o.items || []).forEach(i => { const k = i.name; items[k] = items[k] || { qty: 0, total: 0 }; items[k].qty += +i.qty || 0; items[k].total += (+i.qty || 0) * (+i.price || 0); }));
+    const exp = led.filter(x => x.kind === 'expense'), wag = led.filter(x => x.kind === 'wage'), inc = led.filter(x => x.kind === 'income');
+    const expCats = {}; exp.forEach(x => expCats[x.cat || 'أخرى'] = r3((expCats[x.cat || 'أخرى'] || 0) + (+x.amount || 0)));
+    const ordersSales = sumBy(sold, o => o.total), counter = sumBy(inc, x => x.amount);
+    const expenses = sumBy(exp, x => x.amount), wages = sumBy(wag, x => x.amount);
+    const byDay = {};
+    if (reportMode === 'month') {
+      sold.forEach(o => { const d = libyaDay(o.createdAt); byDay[d] = byDay[d] || { sales: 0, exp: 0, n: 0 }; byDay[d].sales += +o.total || 0; byDay[d].n++; });
+      inc.forEach(x => { byDay[x.day] = byDay[x.day] || { sales: 0, exp: 0, n: 0 }; byDay[x.day].sales += +x.amount || 0; });
+      [...exp, ...wag].forEach(x => { byDay[x.day] = byDay[x.day] || { sales: 0, exp: 0, n: 0 }; byDay[x.day].exp += +x.amount || 0; });
+    }
+    reportData = {
+      mode: reportMode, day: reportDay, month,
+      orders: os.length, sold: sold.length, done: done.length, cancelled: canc.length, open: open.length,
+      ordersSales, counter, revenue: r3(ordersSales + counter),
+      cash: r3(sumBy(sold.filter(o => o.payment !== 'whatsapp'), o => o.total) + counter),
+      online: sumBy(sold.filter(o => o.payment === 'whatsapp'), o => o.total),
+      cancelledValue: sumBy(canc, o => o.total),
+      pickup: sold.filter(o => o.type === 'pickup').length, dinein: sold.filter(o => o.type === 'dinein').length, delivery: sold.filter(o => o.type === 'delivery').length,
+      fees: sumBy(sold, o => o.fee),
+      expenses, wages, net: r3(ordersSales + counter - expenses - wages),
+      expCats, byDay,
+      top: Object.entries(items).sort((a, b) => b[1].qty - a[1].qty).map(([name, v]) => ({ name, qty: v.qty, total: r3(v.total) })),
+      ledger: led.sort((a, b) => (a.day || '').localeCompare(b.day || '')), openList: open,
+    };
+    const closed = reportMode === 'day' ? await getDoc(doc(db, 'closures', reportDay)) : null;
+    const hist = await getDocs(query(collection(db, 'closures'), orderBy('day', 'desc'), limit(31)));
+    renderReport(closed && closed.exists() ? closed.data() : null, hist.docs.map(d => d.data()));
+  } catch (e) {
+    console.error(e);
+    box.innerHTML = `<div class="warnbox">ما قدرناش نجيبوا الحسابات.<br><small dir="ltr">${esc(e.code || e.message || String(e))}</small></div>
+      <button class="btn small" onclick="location.reload()">🔄 إعادة المحاولة</button>`;
+  }
+}
+
+function renderReport(closed, hist) {
+  const r = reportData, isDay = r.mode === 'day';
+  const card = (t, v, cls = '') => `<div class="stat ${cls}"><span>${t}</span><b>${v}</b></div>`;
+  const KIND = { expense: 'مصروف', wage: 'يومية عامل', income: 'مبيعات كاونتر' };
+  const ledRows = r.ledger.map(x => `<tr><td>${isDay ? '' : esc(x.day) + ' — '}${KIND[x.kind] || ''}</td><td>${esc(x.kind === 'wage' ? x.name || '' : x.cat || '')}${x.note ? ' • ' + esc(x.note) : ''}</td>
+      <td>${money(+x.amount || 0)}</td><td class="noprint">${isDay && !closed ? `<a href="#" data-del="${x.id}">حذف</a>` : ''}</td></tr>`).join('');
+  const paid = new Set(r.ledger.filter(x => x.kind === 'wage').map(x => x.workerId));
+  $('#reportView').innerHTML = `
+    <div class="rtools noprint">
+      <div class="seg"><button class="${isDay ? 'on' : ''}" data-mode="day">يومي</button><button class="${!isDay ? 'on' : ''}" data-mode="month">شهري</button></div>
+      ${isDay ? `<label>اليوم <input type="date" id="rDay" value="${r.day}" max="${todayStr()}"></label>`
+              : `<label>الشهر <input type="month" id="rMonth" value="${r.month}" max="${todayStr().slice(0, 7)}"></label>`}
+      <button class="btn small light" id="rPrint">🖨️ طباعة</button>
+      ${isDay ? `<button class="btn small" id="rClose">${closed ? '🔁 إعادة التسكير' : '🔒 تسكير الحسبة'}</button>` : ''}
+    </div>
+    ${isDay && !closed ? `<div class="rtools noprint">
+      <button class="btn small light" id="addExp">➖ مصروف</button>
+      <button class="btn small light" id="addWage">👷 يوميات العمال</button>
+      <button class="btn small light" id="addInc">➕ مبيعات كاونتر</button>
+      <button class="btn small light" id="mngW">⚙️ العمال</button></div>` : ''}
+    <div class="report">
+      <div class="rhead"><img src="logo.svg" alt=""><div><h2>${isDay ? 'حسبة يوم ' + r.day : 'حسبة شهر ' + r.month}</h2>
+        <p class="meta">${isDay ? (closed ? `تسكّرت ${closed.closedAtText || ''} بواسطة ${esc(closed.closedBy || '')}` : 'لسه ما تسكّرتش') : `${Object.keys(r.byDay).length} يوم فيه حركة`}</p></div></div>
+      ${r.open ? `<div class="warnbox noprint">⚠️ فيه ${r.open} طلب لسه ما تسلّمش (محسوبين في المبيعات). غيّر حالتهم لـ"تم" ولا "ملغي" قبل التسكير.</div>` : ''}
+      <div class="stats">
+        ${card('صافي الربح', money(r.net), 'big' + (r.net < 0 ? ' neg' : ''))}
+        ${card('إجمالي المبيعات', money(r.revenue))}${card('المصاريف', money(r.expenses))}${card('يوميات العمال', money(r.wages))}
+        ${card('كاش', money(r.cash))}${card('دفع إلكتروني', money(r.online))}${card('مبيعات كاونتر', money(r.counter))}
+        ${card('كل الطلبات', r.orders)}${card('تم التسليم', r.done)}${card('ملغية', r.cancelled + (r.cancelledValue ? ' <small>(' + money(r.cancelledValue) + ')</small>' : ''))}
+        ${card('داخل الكافي', r.dinein || 0)}${card('استلام', r.pickup)}${card('توصيل', r.delivery)}${card('رسوم التوصيل', money(r.fees))}
+      </div>
+      ${!isDay && Object.keys(r.byDay).length ? `<h3>الأيام</h3><table class="rtable"><tr><th>اليوم</th><th>الطلبات</th><th>المبيعات</th><th>مصاريف+يوميات</th><th>الصافي</th></tr>
+        ${Object.entries(r.byDay).sort().map(([d, v]) => `<tr><td><a href="#" data-day="${d}">${d}</a></td><td>${v.n}</td><td>${money(r3(v.sales))}</td><td>${money(r3(v.exp))}</td><td>${money(r3(v.sales - v.exp))}</td></tr>`).join('')}</table>` : ''}
+      ${Object.keys(r.expCats).length ? `<h3>المصاريف حسب النوع</h3><table class="rtable">${Object.entries(r.expCats).map(([c, v]) => `<tr><td>${esc(c)}</td><td>${money(v)}</td></tr>`).join('')}</table>` : ''}
+      <h3>المصاريف واليوميات${isDay ? '' : ' (تفصيل)'}</h3>
+      ${ledRows ? `<table class="rtable"><tr><th>النوع</th><th>البيان</th><th>المبلغ</th><th class="noprint"></th></tr>${ledRows}</table>` : '<p class="meta">ما فيش مصاريف مسجّلة</p>'}
+      <h3>الأصناف المباعة</h3>
+      ${r.top.length ? `<table class="rtable"><tr><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr>${r.top.map(t => `<tr><td>${esc(t.name)}</td><td>${t.qty}</td><td>${money(t.total)}</td></tr>`).join('')}</table>` : '<p class="meta">ما فيش طلبات من المنظومة في الفترة هذي</p>'}
+    </div>
+    <div class="noprint"><h3>آخر الحسبات المسكّرة</h3>
+      ${hist.length ? `<table class="rtable"><tr><th>اليوم</th><th>المبيعات</th><th>المصاريف</th><th>الصافي</th><th>سكّرها</th></tr>${hist.map(h => `<tr><td><a href="#" data-day="${h.day}">${h.day}</a></td><td>${money(+h.revenue || 0)}</td><td>${money(r3((+h.expenses || 0) + (+h.wages || 0)))}</td><td>${money(h.net != null ? +h.net : +h.revenue || 0)}</td><td>${esc(h.closedBy || '')}</td></tr>`).join('')}</table>` : '<p class="meta">ما فيش حسبات مسكّرة لسه</p>'}
+    </div>`;
+  const V = $('#reportView');
+  V.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { reportMode = b.dataset.mode; loadReport(true); });
+  if ($('#rDay')) $('#rDay').onchange = e => { reportDay = e.target.value || todayStr(); loadReport(true); };
+  if ($('#rMonth')) $('#rMonth').onchange = e => { const m = e.target.value; if (m) { reportDay = m === todayStr().slice(0, 7) ? todayStr() : m + '-01'; loadReport(true); } };
+  $('#rPrint').onclick = () => window.print();
+  V.querySelectorAll('[data-day]').forEach(a => a.onclick = e => { e.preventDefault(); reportDay = a.dataset.day; reportMode = 'day'; loadReport(true); });
+  V.querySelectorAll('[data-del]').forEach(a => a.onclick = async e => {
+    e.preventDefault(); if (!confirm('نحذفوا السطر هذا؟')) return;
+    try { await deleteDoc(doc(db, 'ledger', a.dataset.del)); loadReport(true); } catch (er) { alert('ما قدرناش نحذفوه: ' + (er.code || '')); }
+  });
+  if ($('#rClose')) $('#rClose').onclick = async () => {
+    const msg = `تسكير حسبة يوم ${r.day}؟\nالمبيعات ${money(r.revenue)} — المصاريف ${money(r3(r.expenses + r.wages))} — الصافي ${money(r.net)}`;
+    if (!confirm((r.open ? `فيه ${r.open} طلب لسه ما تسلّمش.\n` : '') + msg)) return;
+    const { ledger, openList, byDay, ...save } = r;
+    try {
+      await setDoc(doc(db, 'closures', r.day), { ...save, closedAt: serverTimestamp(),
+        closedAtText: new Date().toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }),
+        closedBy: me.email || '' });
+      loadReport(true);
+    } catch (e) { console.error(e); alert('ما قدرناش نسكّروا الحسبة: ' + (e.code || '')); }
+  };
+  if ($('#addExp')) $('#addExp').onclick = () => ledgerForm('expense');
+  if ($('#addInc')) $('#addInc').onclick = () => ledgerForm('income');
+  if ($('#addWage')) $('#addWage').onclick = () => wagesForm(paid);
+  if ($('#mngW')) $('#mngW').onclick = workersForm;
+}
+
+const addLedger = data => addDoc(collection(db, 'ledger'), { ...data, day: reportDay, month: reportDay.slice(0, 7), by: me.email || '', createdAt: serverTimestamp() });
+
+function ledgerForm(kind) {
+  const isExp = kind === 'expense';
+  openModal(`<h3>${isExp ? 'مصروف جديد' : 'مبيعات كاونتر (برّا المنظومة)'} — ${reportDay}</h3>
+    <label>المبلغ (د.ل)<input id="lA" type="number" step="0.25" min="0" inputmode="decimal"></label>
+    ${isExp ? `<label>النوع<select id="lC">${EXP_CATS.map(c => `<option>${c}</option>`).join('')}</select></label>` : ''}
+    <label>ملاحظة<input id="lN" maxlength="120" placeholder="${isExp ? 'مثلاً: حليب وسكر' : 'مثلاً: مبيعات الكاشير'}"></label>
+    <p class="err" id="lE"></p>
+    <div class="row"><button class="btn" id="lS">حفظ</button><button class="btn light" id="lX">إلغاء</button></div>`);
+  $('#lX').onclick = closeModal;
+  $('#lS').onclick = async () => {
+    const amount = r3(+$('#lA').value);
+    if (!(amount > 0)) { $('#lE').textContent = 'اكتب المبلغ'; return; }
+    try { await addLedger({ kind, amount, cat: isExp ? $('#lC').value : 'كاونتر', note: $('#lN').value.trim() }); closeModal(); loadReport(true); }
+    catch (e) { $('#lE').textContent = 'ما تحفظش: ' + (e.code || ''); }
+  };
+}
+
+function wagesForm(paid) {
+  if (!workers.length) { workersForm(); return; }
+  openModal(`<h3>يوميات العمال — ${reportDay}</h3>
+    <p class="meta">علّم على اللي خدم اليوم، وعدّل المبلغ لو لازم.</p>
+    ${workers.map(w => `<div class="wrow"><label class="chk"><input type="checkbox" data-w="${w.id}" ${paid.has(w.id) ? 'disabled' : 'checked'}> ${esc(w.name)}${w.role ? ' <small>(' + esc(w.role) + ')</small>' : ''}</label>
+      ${paid.has(w.id) ? '<span class="meta">✓ مسجّلة</span>' : `<input type="number" step="0.25" min="0" data-wa="${w.id}" value="${+w.wage || 0}">`}</div>`).join('')}
+    <p class="err" id="wE"></p>
+    <div class="row"><button class="btn" id="wS">حفظ اليوميات</button><button class="btn light" id="wX">إلغاء</button></div>`);
+  $('#wX').onclick = closeModal;
+  $('#wS').onclick = async () => {
+    const picks = [...document.querySelectorAll('[data-w]')].filter(c => c.checked && !c.disabled);
+    try {
+      for (const c of picks) {
+        const w = workers.find(x => x.id === c.dataset.w), amount = r3(+document.querySelector(`[data-wa="${w.id}"]`).value);
+        if (amount > 0) await addLedger({ kind: 'wage', amount, workerId: w.id, name: w.name, cat: 'يومية', note: '' });
+      }
+      closeModal(); loadReport(true);
+    } catch (e) { $('#wE').textContent = 'ما تحفظش: ' + (e.code || ''); }
+  };
+}
+
+function workersForm() {
+  openModal(`<h3>العمال والموظفين</h3>
+    <div id="wList">${workers.length ? workers.map(w => `<div class="wrow"><span>${esc(w.name)}${w.role ? ' <small>(' + esc(w.role) + ')</small>' : ''} — يومية ${money(+w.wage || 0)}</span>
+      <a href="#" data-wdel="${w.id}">إيقاف</a></div>`).join('') : '<p class="meta">ما فيش عمال لسه</p>'}</div>
+    <h4>إضافة عامل</h4>
+    <label>الاسم<input id="nN" maxlength="40"></label>
+    <label>الشغلة<input id="nR" maxlength="30" placeholder="باريستا، كاشير، توصيل..."></label>
+    <label>اليومية (د.ل)<input id="nW" type="number" step="0.25" min="0"></label>
+    <p class="err" id="nE"></p>
+    <div class="row"><button class="btn" id="nS">إضافة</button><button class="btn light" id="nX">إغلاق</button></div>`);
+  $('#nX').onclick = () => { closeModal(); loadReport(true); };
+  $('#nS').onclick = async () => {
+    const name = $('#nN').value.trim(); if (!name) { $('#nE').textContent = 'اكتب الاسم'; return; }
+    try { await addDoc(collection(db, 'workers'), { name, role: $('#nR').value.trim(), wage: r3(+$('#nW').value || 0), active: true, createdAt: serverTimestamp() });
+      const ws = await getDocs(collection(db, 'workers')); workers = ws.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.active !== false); workersForm(); }
+    catch (e) { $('#nE').textContent = 'ما تحفظش: ' + (e.code || ''); }
+  };
+  document.querySelectorAll('[data-wdel]').forEach(a => a.onclick = async e => {
+    e.preventDefault(); if (!confirm('نوقفوا العامل هذا؟ (حساباته القديمة تقعد)')) return;
+    await updateDoc(doc(db, 'workers', a.dataset.wdel), { active: false });
+    workers = workers.filter(w => w.id !== a.dataset.wdel); workersForm();
+  });
+}
+
+// ===== الحسابات: مدير يزيد موظفين ومدراء =====
+async function loadUsers() {
+  const box = $('#usersView');
+  box.innerHTML = '<p class="empty">جاري التحميل...</p>';
+  try {
+    const s = await getDocs(collection(db, 'users'));
+    const users = s.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => (b.owner ? 1 : 0) - (a.owner ? 1 : 0) || String(a.name).localeCompare(b.name));
+    box.innerHTML = `
+      <div class="mtools"><button class="btn small" id="uAdd">+ حساب جديد</button></div>
+      <div class="mcat">${users.map(u => `<div class="mitem" style="cursor:default">
+          <div class="noimg">${u.role === 'admin' ? '👑' : '👤'}</div>
+          <div class="minfo"><b>${esc(u.name || '')}</b><span class="meta" dir="ltr" style="text-align:right">${u.pin ? '🔢 دخول بالرمز' : esc(u.email || '')}</span></div>
+          ${u.owner || u.uid === me.uid ? `<span class="meta">${u.owner ? 'المالك' : 'انت'}</span>` : `
+          <select data-role="${u.uid}" style="width:auto"><option value="staff" ${u.role === 'staff' ? 'selected' : ''}>موظف</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>مدير</option></select>
+          <button class="link bad" data-del="${u.uid}" data-name="${esc(u.name || u.email || '')}">إيقاف</button>`}
+        </div>`).join('')}</div>
+      <p class="meta">👑 المدير: يشوف كل شي (المنيو، الحسبة، الحسابات، الروابط). 👤 الموظف: الطلبات بس.</p>`;
+    $('#uAdd').onclick = userForm;
+    box.querySelectorAll('[data-role]').forEach(sel => sel.onchange = async () => {
+      try { await updateDoc(doc(db, 'users', sel.dataset.role), { role: sel.value }); try { await updateDoc(doc(db, 'loginTiles', sel.dataset.role), { role: sel.value }); } catch {} loadUsers(); } catch { alert('ما قدرناش نغيّروا الصلاحية'); }
+    });
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!confirm(`إيقاف حساب "${b.dataset.name}"؟ ما عادش يقدر يدخل للوحة.`)) return;
+      try { await deleteDoc(doc(db, 'users', b.dataset.del)); try { await deleteDoc(doc(db, 'loginTiles', b.dataset.del)); } catch {} loadUsers(); } catch { alert('ما قدرناش نوقفوا الحساب'); }
+    });
+  } catch (e) { console.error(e); box.innerHTML = '<p class="empty">ما قدرناش نجيبوا الحسابات</p>'; }
+}
+
+function userForm() {
+  openModal(`<button class="close" data-close>✕</button>
+    <h2>حساب جديد</h2>
+    <label for="uN">الاسم (يطلع في مربع الدخول)</label><input id="uN" maxlength="30" placeholder="مثلاً: أحمد">
+    <label for="uP">رمز الدخول (من 4 لـ 6 أرقام)</label><input id="uP" type="text" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off">
+    <label for="uR">الصلاحية</label>
+    <select id="uR"><option value="staff">👤 موظف — الطلبات بس</option><option value="admin">👑 مدير — كل شي</option></select>
+    <button class="btn" id="uSave">إنشاء الحساب</button><div class="err" id="uErr"></div>`);
+  $('#uSave').onclick = async () => {
+    const name = $('#uN').value.trim(), pin = $('#uP').value.trim(), r = $('#uR').value;
+    if (!name) { $('#uErr').textContent = 'اكتب الاسم'; return; }
+    if (!/^[0-9]{4,6}$/.test(pin)) { $('#uErr').textContent = 'الرمز لازم من 4 لـ 6 أرقام'; return; }
+    const btn = $('#uSave'); btn.disabled = true; $('#uErr').textContent = '';
+    const email = 's' + Date.now().toString(36) + '@staff.qaveo.ly'; // إيميل داخلي، الموظف ما يشوفهش
+    // نسوّوا الحساب في نسخة ثانية من Firebase، باش المدير ما يخرجش من حسابه
+    const sec = initializeApp(app.options, 'add-' + Date.now());
+    try {
+      const secAuth = getAuth(sec);
+      const cred = await createUserWithEmailAndPassword(secAuth, email, pinPass(pin));
+      await setDoc(doc(db, 'users', cred.user.uid), { name, email, role: r, pin: true, createdBy: me.email || '', createdAt: serverTimestamp() });
+      await setDoc(doc(db, 'loginTiles', cred.user.uid), { name, email, role: r });
+      await signOut(secAuth);
+      closeModal(); loadUsers();
+      alert(`تم إنشاء حساب "${name}" ✓\nيطلع اسمه في شاشة الدخول، ويدخل بالرمز اللي كتبته.`);
+    } catch (e) {
+      console.error(e);
+      $('#uErr').textContent = 'ما قدرناش نسوّوا الحساب: ' + (e.code || '');
+      btn.disabled = false;
+    } finally { try { await deleteApp(sec); } catch {} }
+  };
+}
+
+// منيو كاڤيوو الحقيقي — مكتوب في الكود، والزر يرجّعه لو انمسح
+const QAVEO_MENU = [{"cat":"القهوة","items":[["اسبريسو",4],["اسبريسو دبل",5],["مكياتو",4],["مكياتو دبل",5],["مكياتو قصيرة محلي",5],["كابتشينو",7],["كابتشينو دبل",8],["كابتشينو محلي",8],["نسكافيه",7],["نسكافيه دبل",8],["نسكافيه محلي",8],["نسكافيه بلاك",4],["امريكانو",4],["سبيسيال",6],["قهوة عربية",6],["قهوة فرنسية",6],["هوت شوكليت",12],["نسكويك",6],["اوفالتين",6],["اوفالتين محلي",7],["حليب وشاهي",5],["شاهي تونسي",4],["شاهي ليبتون",2]]},{"cat":"آيس كافي","items":[["آيس امريكانو",10],["آيس لاتي",15],["آيس سبانش لاتي",15],["آيس موكا",18],["آيس وايت موكا",18],["آيس استروبري لاتي",18],["آيس كافي كراميل",18],["آيس فرابتشينو كراميل",20],["آيس فرابتشينو نوتيلا",20]]},{"cat":"ميلك شيك","items":[["ميلك شيك فانيليا",18],["ميلك شيك فراولة",20],["ميلك شيك مانجو",20],["ميلك شيك اوريو",20],["ميلك شيك بلو بيري",22],["ميلك شيك لوتس",23],["ميلك شيك نوتيلا",23],["ميلك شيك بستاشيو",25],["ميلك شيك كيندر بوينو",25],["ميلك شيك بكلاوة",25],["ميلك شيك سيريلاك",25]]},{"cat":"موهيتو","items":[["موهيتو سفن",15],["موهيتو ماكس فلاي",18],["موهيتو ريدبول",22]]},{"cat":"سموذي","items":[["سموذي باشن فروت",20],["سموذي منجا",20],["سموذي فراولة",20],["سموذي بلو بيري",20]]},{"cat":"عصائر","items":[["عصير مانجو",9],["عصير فراولة",7],["عصير جوافة",8],["عصير ليمون بالنعناع",6],["عصير كركدي",5],["عصير كوستا دورادو",5],["آيس كافي سلاش M",10],["آيس كافي سلاش L",15]]},{"cat":"مشروبات ومياه","items":[["ماكس فلاي",5],["سانتوب",2],["مياه",1],["سنترا صغيرة",12],["سنترا كبيرة",15]]},{"cat":"بريوش","items":[["بريوش جبنة وعسل وزعتر",12],["بريوش لوتس",12],["بريوش نوتيلا",12],["بريوش بستاشيو",12],["بريوش كاڤيوو",15]]},{"cat":"الكريب","items":[["كريب كلاسيك",30],["كريب نوتيلا",25],["كريب رول",25],["كريب لوتس",35],["كريب بستاشيو",35],["كريب فوتتشيني",35],["كريب ميكس",38]]},{"cat":"ميني بانكيك","items":[["ميني بانكيك نوتيلا",18],["ميني بانكيك كلاسيك",20],["ميني بانكيك بستاشيو",20],["ميني بانكيك ميكس",22],["ميني بانكيك لوتس",25]]},{"cat":"الافطار","items":[["توست عادي",7],["توست شعير",7],["توست شوفان",7],["توست فرن",12],["ساندوتش عادي",8],["ساندوتش شوفان",10],["بوكس صحي",15]]},{"cat":"الحلو","items":[["كيكة كاڤيوو",6],["بسبوسة",8],["كلير",4],["مالفي",4],["كيكة التمر",8],["كب كيك",8],["كيكة النوتيلا",7],["كيكة تشيز نوتيلا",10],["كيكة ترافل نوتيلا",15],["كيكة اوبرا",15],["كيكة بانوفي",15],["كيكة باونتي",15],["كيكة بستاشيو",18],["كيكة تيراميسو",18],["تشيز كيك لوتس",20],["ميني تارت سنيكرز",9],["محلاية المستكة العربية",8],["كوكيز",8],["كيك لندن",25],["كيكة غيمة",25],["مقروض",3],["كعك شاهي",2],["كيكة بيزا",2],["بشكوط شوكو",2]]}];
+
+async function seedDemo() {
+  const b = writeBatch(db);
+  QAVEO_MENU.forEach((c, ci) => {
+    const cRef = doc(collection(db, 'categories'));
+    b.set(cRef, { name: c.cat, sort: ci });
+    c.items.forEach(([name, price], ii) => b.set(doc(collection(db, 'items')),
+      { name, description: '', price, categoryId: cRef.id, available: true, imgv: 0, sort: ii }));
+  });
+  try { await b.commit(); } catch { alert('ما قدرناش نحطوا المنيو'); }
+}
+</script>
+</body>
+</html>

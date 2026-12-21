@@ -89,6 +89,8 @@ onAuthStateChanged(auth, user => {
 
 // ===== شاشة الدخول: مربعات بالأسماء + رمز =====
 const OWNER_EMAIL = 'cafe.tablte@gmail.com';
+const ADMIN_PAGE = /admin\.html/.test(location.pathname); // صفحة المدير المفصولة
+if (ADMIN_PAGE) { document.title = 'كاڤيوو — لوحة المدير'; document.querySelectorAll('.pin h2, .brandmini h1').forEach(h => h.textContent = 'لوحة المدير'); }
 const pinPass = pin => 'qv-' + pin + '-cafe';            // الرمز القصير يتحوّل لكلمة سر داخلية
 const COLORS = ['#4a5842', '#7a5c3e', '#3e5f7a', '#7a3e5c', '#5c7a3e', '#8a6d2f'];
 let pickTile = null;
@@ -98,6 +100,7 @@ async function loadTiles() {
   let list = [];
   try { const s = await getDocs(collection(db, 'loginTiles')); list = s.docs.map(d => ({ uid: d.id, ...d.data() })).filter(t => t.email); } catch (e) { console.warn(e); }
   list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  if (ADMIN_PAGE) list = list.filter(t => t.role === 'admin');
   list.unshift({ owner: true, name: 'المدير', role: 'admin', email: OWNER_EMAIL });
   $('#tiles').innerHTML = list.map((t, i) => `<button class="tile" data-i="${i}">${tileHtml(t, i)}</button>`).join('');
   $('#tiles').querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
@@ -164,10 +167,15 @@ async function start() {
     $('#loginErr').textContent = 'حسابك مش مفعّل في المنظومة، كلّم المدير.';
     await signOut(auth); return;
   }
+  if (ADMIN_PAGE && !isAdmin()) {
+    $('#loginErr').textContent = 'الصفحة هذي للمدير بس. الموظفين يدخلوا من لوحة الطلبات.';
+    await signOut(auth); return;
+  }
   $('#loginView').classList.add('hidden'); $('#board').classList.remove('hidden');
-  document.querySelectorAll('.adminOnly').forEach(el => el.classList.toggle('hidden', !isAdmin() || (el.id === 'appSettings' && !window.CafeApp)));
+  document.querySelectorAll('.adminOnly').forEach(el => el.classList.toggle('hidden', el.id === 'appSettings' ? !(isAdmin() && window.CafeApp) : !(isAdmin() && ADMIN_PAGE)));
+  if (ADMIN_PAGE && tab === 'active' && !start.done) { start.done = true; setTimeout(() => document.querySelector('[data-tab="report"]').click(), 0); }
   $('#roleBadge').textContent = (isAdmin() ? '👑 مدير' : '👤 موظف') + ' • ' + (myName || ((me.email || '').toLowerCase() === OWNER ? 'المالك' : me.email || ''));
-  if (!isAdmin() && ['menu', 'report', 'users'].includes(tab)) tab = 'active';
+  if (!(isAdmin() && ADMIN_PAGE) && ['menu', 'report', 'users'].includes(tab)) tab = 'active';
   // أول مرة: نجهّزوا عدّاد الطلبات
   if (isAdmin()) try {
     const c = await getDoc(doc(db, 'meta', 'counter'));
