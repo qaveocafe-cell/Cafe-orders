@@ -3,25 +3,131 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>كود QR للمنيو</title>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<title>كاڤيوو — كود QR للمنيو</title>
+<link rel="icon" href="logo.svg">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,600;1,500&display=swap" rel="stylesheet">
 <script src="qrcode.min.js"></script>
-<style>@media print{.noprint{display:none}}</style>
+<style>
+:root{--g:#4a5842;--g2:#3a4634;--gold:#c9a96a;--cream:#f6f1e7}
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,system-ui,sans-serif;background:#e9e6df;color:#222}
+.bar{position:sticky;top:0;z-index:5;background:var(--g);color:#fff;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px}
+.bar a{color:#fff;font-weight:700;text-decoration:none}
+.bar .sp{flex:1}
+.seg{display:inline-flex;background:rgba(255,255,255,.12);border-radius:12px;padding:3px;gap:3px}
+.seg button{border:0;background:none;color:#fff;padding:7px 12px;border-radius:9px;font:inherit;cursor:pointer}
+.seg button.on{background:var(--gold);color:#2b2b2b;font-weight:700}
+.pbtn{border:0;background:var(--gold);color:#2b2b2b;font:inherit;font-weight:800;padding:8px 18px;border-radius:10px;cursor:pointer}
+#gate{display:grid;place-items:center;min-height:70vh;text-align:center;padding:20px}
+#gate img{height:90px}
+.sheet{width:210mm;min-height:297mm;margin:20px auto;background:#fff;box-shadow:0 10px 40px rgba(0,0,0,.15);display:grid;padding:8mm;gap:6mm}
+.sheet.a4{grid-template-columns:1fr}
+.sheet.a5{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+.sheet.st{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(4,1fr)}
+
+/* البطاقة */
+.card{position:relative;overflow:hidden;border-radius:6mm;background:var(--g);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  background-image:radial-gradient(circle at 15% 10%,rgba(255,255,255,.07) 0 22%,transparent 23%),radial-gradient(circle at 95% 95%,rgba(201,169,106,.18) 0 25%,transparent 26%)}
+.card::before{content:"";position:absolute;inset:4mm;border:.6mm solid rgba(201,169,106,.55);border-radius:4mm;pointer-events:none}
+.card .logo{filter:none}
+.card .ttl{font-weight:800;margin:0;line-height:1.2}
+.card .en{font-family:"Playfair Display",serif;font-style:italic;color:var(--gold);margin:0}
+.card .qrbox{background:#fff;border-radius:5mm;padding:4mm;box-shadow:0 0 0 1.2mm var(--gold);position:relative}
+.card .qrbox img,.card .qrbox canvas{display:block}
+.card .steps{display:flex;gap:3mm;justify-content:center;flex-wrap:wrap;color:#e7ecdf}
+.card .steps span{background:rgba(255,255,255,.1);border-radius:99px;padding:1mm 3.5mm}
+.card .foot{color:#dfe5d6}
+.card .foot b{color:var(--gold)}
+.card .bean{position:absolute;width:30mm;opacity:.08}
+
+/* أحجام */
+.a4 .card{padding:16mm}
+.a4 .logo{height:46mm;margin-bottom:6mm}.a4 .ttl{font-size:15mm}.a4 .en{font-size:8mm;margin:2mm 0 9mm}
+.a4 .qrbox canvas,.a4 .qrbox img{width:95mm!important;height:95mm!important}
+.a4 .steps{font-size:5mm;margin-top:8mm}.a4 .col+.col{margin-top:10mm}.a4 .foot{font-size:4.6mm;margin-top:8mm}
+.a5 .card{padding:8mm;flex-direction:row;gap:10mm}
+.a5 .col{display:flex;flex-direction:column;align-items:center}
+.a5 .logo{height:30mm;margin-bottom:3mm}.a5 .ttl{font-size:9mm}.a5 .en{font-size:5mm;margin:1mm 0 4mm}
+.a5 .qrbox canvas,.a5 .qrbox img{width:72mm!important;height:72mm!important}
+.a5 .steps{font-size:3.6mm;flex-direction:column;gap:2mm}.a5 .foot{font-size:3.4mm;margin-top:4mm}
+.st .card{padding:4mm 5mm;flex-direction:row;gap:4mm;border-radius:4mm}
+.st .card::before{inset:2mm;border-radius:3mm}
+.st .col{display:flex;flex-direction:column;align-items:center}
+.st .logo{height:15mm;margin-bottom:1mm}.st .ttl{font-size:5mm}.st .en{font-size:3mm;margin:.5mm 0 1.5mm}
+.st .qrbox{padding:2mm;border-radius:3mm;box-shadow:0 0 0 .7mm var(--gold)}
+.st .qrbox canvas,.st .qrbox img{width:40mm!important;height:40mm!important}
+.st .steps,.st .bean{display:none}.st .foot{font-size:2.6mm;margin-top:1.5mm}
+
+@page{size:A4;margin:0}
+@media print{
+  body{background:#fff}.bar,#gate{display:none!important}
+  .sheet{margin:0;box-shadow:none;page-break-after:always}
+  .card{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media screen and (max-width:820px){.sheet{transform:scale(.45);transform-origin:top center;margin-bottom:-160mm}}
+</style>
 </head>
 <body>
-<div class="wrap" style="text-align:center;padding-top:30px">
-  <p class="noprint" style="text-align:start"><a href="staff.html" style="color:var(--brand);font-weight:700">→ لوحة الطلبات</a></p>
-  <img src="logo.svg" alt="كاڤيوو" style="height:120px">
-  <h1 style="color:var(--brand)">امسح الكود واطلب</h1>
-  <div id="qr" style="display:inline-block;background:#fff;padding:16px;border-radius:16px"></div>
-  <p dir="ltr" id="url" style="font-weight:700"></p>
-  <button class="btn small noprint" onclick="print()">طباعة</button>
+<div class="bar">
+  <a href="staff.html">→ اللوحة</a>
+  <span class="sp"></span>
+  <div class="seg" id="sizes">
+    <button data-s="a4" class="on">بوستر A4</button>
+    <button data-s="a5">ستاند طاولة (2 في الورقة)</button>
+    <button data-s="st">ملصقات (8 في الورقة)</button>
+  </div>
+  <button class="pbtn" onclick="print()">🖨️ طباعة</button>
 </div>
-<script>
-const url = location.href.replace(/qr\.html.*$/, '');
-document.getElementById('url').textContent = url;
-new QRCode(document.getElementById('qr'), { text: url, width: 260, height: 260 });
+<div id="gate"><div><img src="logo.svg" alt=""><p id="gateMsg">جاري التحقق...</p></div></div>
+<div id="out" hidden></div>
+
+<script type="module">
+import { app, db, doc, getDoc, CONFIG } from './fb.js?v=3';
+import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+const OWNER = 'cafe.tablte@gmail.com';
+const URL_ = location.href.replace(/qr\.html.*$/, '');
+const wa = String(CONFIG.whatsapp || '').replace(/^218/, '0');
+
+onAuthStateChanged(getAuth(app), async u => {
+  let ok = false;
+  if (u) {
+    if ((u.email || '').toLowerCase() === OWNER) ok = true;
+    else try { const d = await getDoc(doc(db, 'users', u.uid)); ok = d.exists() && d.data().role === 'admin'; } catch {}
+  }
+  if (!ok) {
+    document.getElementById('gateMsg').innerHTML = 'الصفحة هذي للمدير بس.<br><a href="staff.html" style="color:#4a5842;font-weight:700">ادخل من اللوحة بحساب المدير</a>';
+    document.querySelector('.bar .seg').style.display = 'none';
+    document.querySelector('.pbtn').style.display = 'none';
+    return;
+  }
+  document.getElementById('gate').remove();
+  document.getElementById('out').hidden = false;
+  build('a4');
+});
+
+const bean = `<svg class="bean" viewBox="0 0 100 140"><ellipse cx="50" cy="70" rx="44" ry="64" fill="#fff"/><path d="M50 8 C30 50 70 90 50 132" stroke="#4a5842" stroke-width="7" fill="none"/></svg>`;
+function card(qr) {
+  return `<div class="card">${bean.replace('class="bean"', 'class="bean" style="top:-6mm;left:-6mm;transform:rotate(-25deg)"')}${bean.replace('class="bean"', 'class="bean" style="bottom:-8mm;right:-4mm;transform:rotate(30deg)"')}
+    <div class="col"><img class="logo" src="logo-white.svg" alt="كاڤيوو">
+      <p class="ttl">امسح الكود واطلب</p><p class="en">Scan &amp; Order</p>
+      <div class="steps"><span>١ • افتح الكاميرا</span><span>٢ • اختار من المنيو</span><span>٣ • اطلب استلام ولا توصيل</span></div></div>
+    <div class="col"><div class="qrbox">${qr}</div>
+      <p class="foot">المنيو كامل والأسعار محدّثة${wa ? ` • واتساب <b dir="ltr">${wa}</b>` : ''}</p></div>
+  </div>`;
+}
+function qrImg(px) {
+  const tmp = document.createElement('div');
+  new QRCode(tmp, { text: URL_, width: px, height: px, colorDark: '#2f3a2a', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.H });
+  const c = tmp.querySelector('canvas');
+  return `<img src="${c.toDataURL('image/png')}" alt="QR">`;
+}
+function build(size) {
+  const n = { a4: 1, a5: 2, st: 8 }[size];
+  const q = qrImg(1000);
+  document.getElementById('out').innerHTML = `<div class="sheet ${size}">${Array.from({ length: n }, () => card(q)).join('')}</div>`;
+  document.querySelectorAll('#sizes button').forEach(b => b.classList.toggle('on', b.dataset.s === size));
+}
+document.querySelectorAll('#sizes button').forEach(b => b.onclick = () => build(b.dataset.s));
 </script>
 </body>
 </html>
