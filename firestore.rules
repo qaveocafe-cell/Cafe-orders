@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner() { return signedIn() && request.auth.token.email.lower() == 'cafe.tablte@gmail.com'; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function member() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function admin() { return owner() || (member() && profile().role == 'admin'); }
+    function staff() { return admin() || (member() && profile().role == 'staff'); }
+
+    match /categories/{id} { allow read: if true; allow write: if admin(); }
+    match /items/{id}      { allow read: if true; allow write: if admin(); }
+    match /images/{id}     { allow read: if true; allow write: if admin(); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || admin());
+      allow write: if admin();
+    }
+
+    match /closures/{day} { allow read, write: if admin(); }
+    match /ledger/{id}     { allow read, write: if admin(); }
+    match /workers/{id}    { allow read, write: if admin(); }
+    match /loginTiles/{uid} { allow read: if true; allow write: if admin(); }
+
+    match /meta/counter {
+      allow read: if true;
+      allow create, delete: if admin();
+      allow update: if staff()
+        || (request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1);
+    }
+
+    match /orders/{id} {
+      allow get: if true;
+      allow list, update: if staff();
+      allow delete: if admin();
+      allow create: if staff() || (
+        request.resource.data.keys().hasOnly(['num','createdAt','updatedAt','name','phone','type','address','payment','notes','status','items','subtotal','fee','total'])
+        && request.resource.data.status == 'new'
+        && request.resource.data.payment in ['cash', 'whatsapp']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.num is int
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[+]?[0-9]{9,14}$')
+        && request.resource.data.type in ['pickup', 'delivery']
+        && request.resource.data.address is string && request.resource.data.address.size() <= 300
+        && request.resource.data.notes is string && request.resource.data.notes.size() <= 300
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 40
+        && request.resource.data.total is number && request.resource.data.total >= 0
+        && getAfter(/databases/$(database)/documents/meta/counter).data.n == request.resource.data.num);
+    }
+  }
+}
