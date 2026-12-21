@@ -6,7 +6,7 @@
 <title>لوحة الطلبات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <meta name="theme-color" content="#4a5842">
 <link rel="icon" href="logo.svg">
 </head>
@@ -534,7 +534,8 @@ function renderPos() {
       <button class="btn" id="pSave" ${lines.length ? '' : 'disabled'}>✓ تسجيل الطلب</button>
       ${lines.length ? '<a href="#" class="meta" id="pClear">تفريغ</a>' : ''}
       <div class="err" id="pErr"></div>
-    </div></div>`;
+    </div></div>
+    ${lines.length ? `<button class="posjump" id="pJump">🧾 الطلب (${lines.reduce((t, l) => t + l.qty, 0)}) • ${money(total)}</button>` : ''}`;
   const V = $('#posView');
   V.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { posCat = b.dataset.pc; renderPos(); });
   V.querySelectorAll('[data-pi]').forEach(b => b.onclick = () => { posCart[b.dataset.pi] = (posCart[b.dataset.pi] || 0) + 1; keepPos(); });
@@ -543,6 +544,7 @@ function renderPos() {
   V.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { posPay = b.dataset.pp; keepPos(); });
   if ($('#pClear')) $('#pClear').onclick = e => { e.preventDefault(); posCart = {}; renderPos(); };
   $('#pSave').onclick = () => savePos(lines, total);
+  if ($('#pJump')) $('#pJump').onclick = () => $('.poscart').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function keepPos() { const n = $('#pName').value, t = $('#pNote').value, d = $('#pDone').checked; renderPos(); $('#pName').value = n; $('#pNote').value = t; $('#pDone').checked = d; }
 async function savePos(lines, total) {

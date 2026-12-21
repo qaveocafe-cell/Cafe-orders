@@ -280,3 +280,12 @@ img{max-width:100%}
 .pos .chips{position:static;background:none;backdrop-filter:none;border:0;padding:0 0 6px;margin:0}
 .staff header.top{z-index:20}
 .poscart{top:calc(var(--hh,120px) + 10px)}
+/* الكاشير على التلفون: عمود واحد + زر عائم للطلب */
+.posjump{display:none}
+@media (max-width:760px){
+  .pos{grid-template-columns:minmax(0,1fr)!important}
+  .poscart{position:static;scroll-margin-top:110px}
+  .posgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .posjump{display:block;position:fixed;bottom:14px;inset-inline:14px;z-index:15;border:0;border-radius:14px;background:var(--brand);color:#fff;font:inherit;font-weight:800;font-size:16px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+  #posView{padding-bottom:90px}
+}
