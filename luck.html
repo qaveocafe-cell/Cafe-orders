@@ -89,7 +89,8 @@ async function boot() {
   $('#rules').textContent = `محاولة وحدة لكل رقم تلفون في كل دورة. الجايزة صالحة ${W.validDays || 7} أيام من يوم الربح، وتستلمها مع طلبك (من المنيو أونلاين ولا في الكافي) بنفس الرقم.`;
   // شرائح العجلة: الجوايز متداخلة مع "حظ أوفر"
   W.prizes.forEach(p => { segs.push({ t: p.name, win: true }); segs.push({ t: 'حظ أوفر', win: false }); });
-  drawWheel();
+  try { await document.fonts.load('800 31px Cairo'); } catch {}
+  drawWheel(); document.fonts && document.fonts.ready.then(drawWheel);
   { const u = new URLSearchParams(location.search); if (u.get('n')) $('#n').value = u.get('n'); if (u.get('p')) $('#p').value = u.get('p'); }
   try { const st = await getDoc(doc(db, 'promo', 'day-' + dayStr())); if (st.exists() && (+st.data().wins || 0) >= (+W.dailyMax || 0)) soldOut(); } catch {}
   const saved = localStorage.getItem('qaveoSpin'); if (saved) try { const r = JSON.parse(saved); if ((r.round || 1) === (W.round || 1)) showResult(r, true); } catch {}
@@ -104,13 +105,24 @@ function drawWheel() {
     const [c1, c2] = s.win ? pal[i % 4 === 0 ? 1 : 3] : pal[i % 4 === 1 ? 0 : 2];
     const g = x.createRadialGradient(R, R, 40, R, R, R); g.addColorStop(0, c1); g.addColorStop(1, c2);
     x.beginPath(); x.moveTo(R, R); x.arc(R, R, R, p0, p1); x.closePath(); x.fillStyle = g; x.fill();
-    x.save(); x.translate(R, R); x.rotate(p0 + a / 2); x.textAlign = 'right';
+    const mid = p0 + a / 2, flip = false;
+    x.save(); x.translate(R, R); x.rotate(flip ? mid + Math.PI : mid);
+    x.textAlign = flip ? 'left' : 'right'; x.direction = 'rtl'; x.textBaseline = 'middle';
     x.fillStyle = s.win ? '#2f3a2a' : '#f6f1e7'; x.shadowColor = s.win ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.45)'; x.shadowBlur = 6;
-    x.font = `800 ${n > 10 ? 26 : 31}px Cairo, sans-serif`;
-    const t = s.t.length > 14 ? s.t.slice(0, 13) + '…' : s.t; x.fillText(t, R - 30, 11); x.restore();
+    const maxW = R * .6, X = flip ? -(R - 28) : (R - 28);
+    let lines = [s.t], fs = n > 10 ? 28 : 32;
+    x.font = `800 ${fs}px Cairo, sans-serif`;
+    if (x.measureText(s.t).width > maxW && s.t.includes(' ')) {
+      const w = s.t.split(' '); let best = null;
+      for (let k = 1; k < w.length; k++) { const l = [w.slice(0, k).join(' '), w.slice(k).join(' ')], m = Math.max(...l.map(t => x.measureText(t).width)); if (!best || m < best.m) best = { l, m }; }
+      lines = best.l; fs = Math.min(fs, 28);
+    }
+    for (; fs > 16; fs--) { x.font = `800 ${fs}px Cairo, sans-serif`; if (Math.max(...lines.map(t => x.measureText(t).width)) <= maxW) break; }
+    const lh = fs * 1.15; lines.forEach((t, k) => x.fillText(t, X, (k - (lines.length - 1) / 2) * lh));
+    x.restore();
   });
   // فواصل ذهبية
-  for (let i = 0; i < n; i++) { const p = -Math.PI / 2 + i * a; x.beginPath(); x.moveTo(R, R); x.lineTo(R + R * Math.cos(p), R + R * Math.sin(p)); x.strokeStyle = '#d9bd84'; x.lineWidth = 4; x.stroke(); }
+  for (let i = 0; i < n; i++) { const p = -Math.PI / 2 + i * a; x.beginPath(); x.moveTo(R + R * .3 * Math.cos(p), R + R * .3 * Math.sin(p)); x.lineTo(R + R * Math.cos(p), R + R * Math.sin(p)); x.strokeStyle = '#d9bd84'; x.lineWidth = 4; x.stroke(); }
   // لمعة + ظل داخلي
   let g = x.createRadialGradient(R * .62, R * .45, 10, R, R, R); g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(.55, 'rgba(255,255,255,0)'); g.addColorStop(.88, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.35)');
   x.beginPath(); x.arc(R, R, R, 0, 7); x.fillStyle = g; x.fill();
