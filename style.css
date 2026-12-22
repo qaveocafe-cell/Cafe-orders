@@ -334,3 +334,11 @@ a.bad,.link.bad{color:var(--bad,#b3261e)}
 .wincard{background:var(--card);border:1px solid #f0d49b;border-radius:var(--radius);padding:14px;display:flex;flex-direction:column;gap:6px;box-shadow:inset 4px 0 0 var(--gold)}
 .wincard .wph{font-size:20px;display:block}
 .wincard .wpz{font-weight:800;font-size:18px;color:var(--brand)}
+/* دعوة لعجلة انت وحظك */
+.luckcta{display:flex;align-items:center;gap:12px;margin:12px 0;padding:14px 16px;border-radius:16px;text-decoration:none;color:#fff;background:linear-gradient(135deg,#4a5842,#2f3a2a);box-shadow:0 8px 20px rgba(47,58,42,.25)}
+.luckcta.hidden,.luckbar.hidden{display:none}
+.luckcta .lw{font-size:32px;animation:lspin 4s linear infinite}
+.luckcta b{display:block;font-size:17px}.luckcta small{display:block;color:#dfe5d6;font-size:13px}
+.luckbar{display:block;margin:12px 0 0;text-align:center;padding:10px 12px;border-radius:12px;background:#4a5842;color:#fff;font-weight:700;text-decoration:none}
+@keyframes lspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.luckcta .lw{animation:none}}

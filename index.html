@@ -6,7 +6,7 @@
 <title>المنيو والطلبات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 <meta name="theme-color" content="#4a5842">
 <link rel="icon" href="logo.svg">
 <style>.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style>
@@ -18,6 +18,7 @@
 <div id="menuView">
   <nav class="chips" id="chips"></nav>
   <div class="wrap">
+    <a class="luckbar hidden" id="luckBar" href="luck.html">🎁 انت وحظك — لف العجلة واربح ببلاش</a>
     <button class="banner hidden" id="resume">عندك طلب شغّال، اضغط هنا تتابعه</button>
     <div class="items" id="items"><p class="empty">جاري تحميل المنيو...</p></div>
   </div>
@@ -30,6 +31,7 @@
     <p class="note" id="tWhen"></p>
     <ol class="steps" id="tSteps"></ol>
     <div class="lines" id="tLines" style="margin-top:12px"></div>
+    <a class="luckcta hidden" id="luckBtn" href="luck.html"><span class="lw">🎡</span><span><b>جرّب حظك في عجلة كاڤيوو!</b><small>لف العجلة، ويمكن طلبك الجاي يكون علينا</small></span></a>
     <a class="btn hidden" id="waBtn" target="_blank" rel="noopener" style="background:#1f9d55;text-align:center;text-decoration:none">أرسل الطلب على واتساب الكافي</a>
     <button class="btn" id="newOrder">طلب جديد</button>
   </div>
@@ -87,6 +89,16 @@ const imgCache = {};
 
 $('#cafeName').textContent = CONFIG.cafeName;
 document.title = CONFIG.cafeName + ' — الطلبات';
+
+// عجلة "انت وحظك": تظهر لو العرض شغّال
+let luckOn = null;
+async function luckLink() {
+  try { if (luckOn === null) { const w = await getDoc(doc(db, 'promo', 'wheel')); luckOn = w.exists() && !!w.data().enabled; } } catch { luckOn = false; }
+  const c = store.get('customer') || {};
+  const href = 'luck.html' + (c.phone ? `?n=${encodeURIComponent(c.name || '')}&p=${encodeURIComponent(c.phone)}` : '');
+  ['#luckBtn', '#luckBar'].forEach(id => { const el = $(id); if (el) { el.href = href; el.classList.toggle('hidden', !luckOn); } });
+}
+luckLink();
 
 async function loadMenu() {
   if (!configured) throw new Error('المنظومة لسه ما تربطتش بـ Firebase (config.js)');
@@ -249,6 +261,7 @@ $('#submit').onclick = async () => {
 const LABELS = { new: 'وصل طلبك للكافي', preparing: 'قيد التجهيز', ready: 'جاهز للاستلام', delivering: 'في الطريق إليك', done: 'تم التسليم', cancelled: 'تم إلغاء الطلب' };
 function showTrack(id) {
   $('#menuView').classList.add('hidden'); $('#trackView').classList.remove('hidden');
+  luckLink();
   if (unsub) unsub();
   const cust = store.get('customer');
   unsub = onSnapshot(doc(db, 'orders', id), snap => {

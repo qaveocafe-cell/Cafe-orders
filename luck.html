@@ -81,6 +81,7 @@ async function boot() {
   // شرائح العجلة: الجوايز متداخلة مع "حظ أوفر"
   W.prizes.forEach(p => { segs.push({ t: p.name, win: true }); segs.push({ t: 'حظ أوفر', win: false }); });
   drawWheel();
+  { const u = new URLSearchParams(location.search); if (u.get('n')) $('#n').value = u.get('n'); if (u.get('p')) $('#p').value = u.get('p'); }
   try { const st = await getDoc(doc(db, 'promo', 'day-' + dayStr())); if (st.exists() && (+st.data().wins || 0) >= (+W.dailyMax || 0)) soldOut(); } catch {}
   const saved = localStorage.getItem('qaveoSpin'); if (saved) try { const r = JSON.parse(saved); if ((r.round || 1) === (W.round || 1)) showResult(r, true); } catch {}
 }
