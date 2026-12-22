@@ -342,3 +342,8 @@ a.bad,.link.bad{color:var(--bad,#b3261e)}
 .luckbar{display:block;margin:12px 0 0;text-align:center;padding:10px 12px;border-radius:12px;background:#4a5842;color:#fff;font-weight:700;text-decoration:none}
 @keyframes lspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.luckcta .lw{animation:none}}
+
+/* ===== حقوق التصميم ===== */
+.credit{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;margin:-96px 0 0;padding:14px 0 120px;border-top:1px solid rgba(74,88,66,.15);font-size:11.5px;color:#8a8f84}
+.credit b{font-weight:700;color:#6b7264}
+.credit a{color:#4a5842;font-weight:700;text-decoration:none;border-bottom:1px dashed rgba(74,88,66,.4);padding-bottom:1px}
