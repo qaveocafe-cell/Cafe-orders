@@ -640,7 +640,7 @@ async function editOrder(id) {
       <label>الاسم<input id="eN" maxlength="60" value="${esc(o.name || '')}"></label>
       <label>الهاتف<input id="eT" maxlength="16" dir="ltr" value="${esc(o.phone || '')}"></label>
       ${o.type === 'delivery' ? `<label>العنوان<input id="eA" maxlength="300" value="${esc(o.address || '')}"></label>
-        <label>رسوم التوصيل<input id="eF" type="number" step="0.25" min="0" value="${+o.fee || 0}"></label>` : ''}
+        ${+o.fee ? `<label>رسوم التوصيل<input id="eF" type="number" step="0.25" min="0" value="${+o.fee}"></label>` : ''}` : ''}
       <label>ملاحظات<input id="eO" maxlength="300" value="${esc(o.notes || '')}"></label>
       <div class="ptotal">الإجمالي <b id="eTot">${money(r3(sub + (+o.fee || 0)))}</b></div>
       <button class="btn" id="eSave">حفظ التعديل</button><div class="err" id="eErr"></div>`);
@@ -650,7 +650,7 @@ async function editOrder(id) {
     $('#eSave').onclick = save;
   };
   const keep = () => { o = { ...o, status: $('#eS').value, payment: $('#eP').value, name: $('#eN').value, phone: $('#eT').value, notes: $('#eO').value,
-    ...(o.type === 'delivery' ? { address: $('#eA').value, fee: +$('#eF').value || 0 } : {}) }; };
+    ...(o.type === 'delivery' ? { address: $('#eA').value, fee: +$('#eF')?.value || 0 } : {}) }; };
   const save = async () => {
     keep();
     if (!items.length) { $('#eErr').textContent = 'الطلب لازم فيه صنف واحد على الأقل، ولا احذفه'; return; }
@@ -851,7 +851,7 @@ function renderReport(closed, hist) {
         ${card('إجمالي المبيعات', money(r.revenue))}${card('المصاريف', money(r.expenses))}${card('يوميات العمال', money(r.wages))}
         ${card('كاش', money(r.cash))}${card('دفع إلكتروني', money(r.online))}${card('مبيعات كاونتر', money(r.counter))}
         ${card('كل الطلبات', r.orders)}${card('تم التسليم', r.done)}${card('ملغية', r.cancelled + (r.cancelledValue ? ' <small>(' + money(r.cancelledValue) + ')</small>' : ''))}
-        ${card('داخل الكافي', r.dinein || 0)}${card('استلام', r.pickup)}${card('توصيل', r.delivery)}${card('رسوم التوصيل', money(r.fees))}
+        ${card('داخل الكافي', r.dinein || 0)}${card('استلام', r.pickup)}${card('توصيل', r.delivery)}${r.fees ? card('رسوم التوصيل', money(r.fees)) : ''}
       </div>
       ${!isDay && Object.keys(r.byDay).length ? `<h3>الأيام</h3><table class="rtable"><tr><th>اليوم</th><th>الطلبات</th><th>المبيعات</th><th>مصاريف+يوميات</th><th>الصافي</th></tr>
         ${Object.entries(r.byDay).sort().map(([d, v]) => `<tr><td><a href="#" data-day="${d}" dir="ltr">${d}</a></td><td>${v.n}</td><td>${money(r3(v.sales))}</td><td>${money(r3(v.exp))}</td><td>${money(r3(v.sales - v.exp))}</td></tr>`).join('')}</table>` : ''}

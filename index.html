@@ -161,11 +161,9 @@ function renderBar() {
 function renderCart() {
   const lines = cartLines();
   const sub = lines.reduce((s, l) => s + l.qty * l.item.price, 0);
-  const fee = type === 'delivery' ? CONFIG.deliveryFee : 0;
   $('#cartLines').innerHTML = lines.map(l =>
     `<div><span>${l.qty} × ${esc(l.item.name)}</span><span>${money(l.qty * l.item.price)}</span></div>`).join('')
-    + (fee ? `<div><span>التوصيل</span><span>${money(fee)}</span></div>` : '')
-    + `<div class="sum"><span>الإجمالي</span><span>${money(sub + fee)}</span></div>`;
+    + `<div class="sum"><span>الإجمالي</span><span>${money(sub)}</span></div>`;
 }
 
 $('#chips').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; activeCat = b.dataset.id; renderChips(); renderItems(); };
@@ -220,13 +218,12 @@ $('#submit').onclick = async () => {
   const btn = $('#submit'); btn.disabled = true; $('#err').textContent = '';
   const lines = cartLines();
   const subtotal = Math.round(lines.reduce((s, l) => s + l.qty * l.item.price, 0) * 1000) / 1000;
-  const fee = type === 'delivery' ? CONFIG.deliveryFee : 0;
   const data = {
     name: $('#fName').value.trim(), phone: $('#fPhone').value.replace(/\s+/g, ''),
     address: type === 'delivery' ? $('#fAddr').value.trim().slice(0, 300) : '',
     notes: $('#fNotes').value.trim().slice(0, 300), type, payment: pay, status: 'new',
     items: lines.map(l => ({ id: l.item.id, name: l.item.name, price: l.item.price, qty: l.qty })),
-    subtotal, fee, total: Math.round((subtotal + fee) * 1000) / 1000,
+    subtotal, fee: 0, total: subtotal,
   };
   const bad = validate(data);
   if (bad) { $('#err').textContent = bad; btn.disabled = false; return; }
